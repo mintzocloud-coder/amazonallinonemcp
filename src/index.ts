@@ -1,9 +1,6 @@
-import { createRuntime } from './runtime.js';
+import { startMcpServer } from './server.js';
 
-if (process.env.NODE_ENV !== 'test') {
-  const runtime = createRuntime();
-  console.log('amazonallinonemcp runtime initialized', {
-    modules: Object.keys(runtime),
-    mode: 'safe-by-default'
-  });
-}
+startMcpServer().catch(error => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});
