@@ -1,8 +1,8 @@
-import { FileEventStore, type EventStatus } from './store.js';
+import type { EventStatus, NotificationEventStore } from './store.js';
 
 export class NotificationEventsService {
   constructor(
-    private readonly store:FileEventStore,
+    private readonly store:NotificationEventStore,
     private readonly sellerId:string
   ) {}
 
