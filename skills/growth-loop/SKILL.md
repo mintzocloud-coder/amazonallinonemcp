@@ -65,6 +65,20 @@ Every cycle makes the next one stronger. Humans run this loop once and forget it
 - Negative-review rapid response: alert immediately with the review text and a suggested seller response (seller sends it).
 - **Rules:** never incentivize, fake, or manipulate reviews in any form. Ever.
 
+### 5. Experiment Engine — A/B testing on autopilot (conversion compounding)
+
+Amazon's **Manage Your Experiments** lets brand-registered sellers A/B test listing content (main image, title, bullets, description, A+ Content). Amazon claims optimized content can lift sales up to 20%. This play runs the experiment pipeline as a monthly loop:
+
+1. **Eligibility check first** — Brand Registry enrolled? ASIN high-traffic (Amazon lists qualifying ASINs)? If not eligible, say so and skip — never pretend a test is running.
+2. **Pick ONE experiment per cycle** — priority order: main image → title → A+ Content → bullets → description. One element at a time, or you won't know what moved.
+3. **Hypothesis from data** — the Version B must come from evidence: ad search terms (what buyers type), review objections (what confuses them), low-converting traffic. "I feel like" is not a hypothesis.
+4. **Draft Version B** — full replacement content: new title / bullets / image brief (for the design step) / A+ module copy. Make A and B meaningfully different — Amazon flags near-identical variants.
+5. **Setup card for the seller** — experiments are created in Seller Central UI (no public SP-API exists): output a click-by-click card (ASIN, attribute, Version A summary, Version B content, recommended duration 8–10 weeks or "to significance"). The seller clicks; the AI prepared everything.
+6. **Hands off during the run** — weekly check only: remind the seller NOT to end early (most common mistake), flag if traffic collapsed or if price/coupons/ads changed mid-test (contaminates results).
+7. **Read results, bank the learning** — at significance: recommend winner adoption with the projected impact; log the learning. Winners generalize — apply the insight to sibling ASINs (e.g. winning image style rolls out to the variant family).
+
+**Rules:** no price testing (impossible on Amazon — one price per offer); never run overlapping experiments on the same ASIN; never change price, coupons, or ad mix dramatically mid-test; winner adoption needs seller approval; report the result honestly even when Version B loses (a losing test is still a learning).
+
 ## Honest Limits (state these, don't dodge them)
 
 - **No keyword rank tracking at scale** — there is no authorized source for it. The loop uses the seller's own converting search terms instead, which is better-targeted anyway.

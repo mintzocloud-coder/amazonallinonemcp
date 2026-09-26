@@ -18,6 +18,7 @@ Each weekly cycle makes the next one stronger. Humans run this loop once and for
 2. **Ad Waste Killer** — kill non-converting spend, reallocate budget to winners, harvest converting terms back into the listing backlog.
 3. **Buy Box Defense** — margin-aware price positioning inside pre-approved bands; no sniper repricing.
 4. **Never-Stockout + Review Engine** — velocity-based reorder alerts; Amazon's official Request a Review automation; negative-review rapid response.
+5. **Experiment Engine** — monthly A/B testing loop via Amazon's Manage Your Experiments (Brand Registry + high-traffic ASINs): data-backed hypothesis → Version B draft → click-by-click setup card (seller clicks, AI prepared everything) → hands-off monitoring → winner adoption + learning rollout to sibling ASINs. No price testing; one element at a time; never end early.
 
 Full operating rules: `skills/growth-loop/SKILL.md`.
 
