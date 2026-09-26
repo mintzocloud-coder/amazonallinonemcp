@@ -81,6 +81,10 @@ export interface AmazonOAuthStore extends OAuthRegisteredClientsStore {
   getRefresh(
     token:string
   ):OAuthRefreshRecord|undefined|Promise<OAuthRefreshRecord|undefined>;
+  takeRefresh(
+    token:string,
+    clientId:string
+  ):Promise<OAuthRefreshRecord|undefined>;
   revoke(token:string):Promise<void>;
   updateAmazon(
     accessToken:string,
@@ -183,6 +187,19 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
     const r=this.state.refresh[token];
     if(!r)return;
     if(r.expiresAt<=Date.now()){delete this.state.refresh[token];void this.flush();return;}
+    return r;
+  }
+  async takeRefresh(
+    token:string,
+    clientId:string
+  ):Promise<OAuthRefreshRecord|undefined>{
+    const r=this.getRefresh(token);
+    if(!r||r.clientId!==clientId)return undefined;
+    delete this.state.refresh[token];
+    for(const [key,value] of Object.entries(this.state.access)){
+      if(value.refreshToken===token)delete this.state.access[key];
+    }
+    await this.flush();
     return r;
   }
   async revoke(token:string):Promise<void>{
