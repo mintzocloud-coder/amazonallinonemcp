@@ -37,7 +37,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   createRule:op(
     'create',
     'POST',

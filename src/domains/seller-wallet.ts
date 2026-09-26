@@ -5,21 +5,44 @@ import { assertExecutionAllowed } from '../core/policy.js';
 const op=(id:string,path:string):OperationDescriptor=>({
   id:`sellerWallet.${id}.2024-03-01`,method:'GET',path,risk:'read',defaultRatePerSecond:1,defaultBurst:1
 });
-const ACCOUNTS=op('listAccounts','/finances/transfers/wallet/2024-03-01/accounts');
-const ACCOUNT=op('getAccount','/finances/transfers/wallet/2024-03-01/accounts/{accountId}');
-const BALANCE=op('getBalance','/finances/transfers/wallet/2024-03-01/accounts/{accountId}/balance');
-const TRANSACTIONS=op('listAccountTransactions','/finances/transfers/wallet/2024-03-01/transactions');
-const TRANSACTION=op('getTransaction','/finances/transfers/wallet/2024-03-01/transactions/{transactionId}');
+export const ACCOUNTS=op('listAccounts','/finances/transfers/wallet/2024-03-01/accounts');
+export const ACCOUNT=op('getAccount','/finances/transfers/wallet/2024-03-01/accounts/{accountId}');
+export const BALANCE=op('getBalance','/finances/transfers/wallet/2024-03-01/accounts/{accountId}/balance');
+export const TRANSACTIONS=op('listAccountTransactions','/finances/transfers/wallet/2024-03-01/transactions');
+export const TRANSACTION=op('getTransaction','/finances/transfers/wallet/2024-03-01/transactions/{transactionId}');
 const mop=(id:string,method:'GET'|'POST'|'PUT'|'DELETE',path:string,risk:'read'|'reversible-write'|'high-risk-write'):OperationDescriptor=>({
   id:`sellerWallet.${id}.2024-03-01`,method,path,risk,defaultRatePerSecond:1,defaultBurst:1
 });
-const TRANSFER_PREVIEW=mop('getTransferPreview','GET','/finances/transfers/wallet/2024-03-01/transferPreview','read');
-const CREATE_TRANSACTION=mop('createWalletTransaction','POST','/finances/transfers/wallet/2024-03-01/transactions','high-risk-write');
-const LIST_SCHEDULES=mop('listTransferSchedules','GET','/finances/transfers/wallet/2024-03-01/transferSchedules','read');
-const GET_SCHEDULE=mop('getTransferSchedule','GET','/finances/transfers/wallet/2024-03-01/transferSchedules/{transferScheduleId}','read');
-const CREATE_SCHEDULE=mop('createTransferSchedule','POST','/finances/transfers/wallet/2024-03-01/transferSchedules','reversible-write');
-const UPDATE_SCHEDULE=mop('updateTransferSchedule','PUT','/finances/transfers/wallet/2024-03-01/transferSchedules/{transferScheduleId}','reversible-write');
-const DELETE_SCHEDULE=mop('deleteTransferSchedule','DELETE','/finances/transfers/wallet/2024-03-01/transferSchedules/{transferScheduleId}','reversible-write');
+export const TRANSFER_PREVIEW=mop('getTransferPreview','GET','/finances/transfers/wallet/2024-03-01/transferPreview','read');
+export const CREATE_TRANSACTION=mop('createWalletTransaction','POST','/finances/transfers/wallet/2024-03-01/transactions','high-risk-write');
+// Contract: SP-API Seller Wallet API v2024-03-01, verified against the
+// official sellerWallet_2024-03-01 OpenAPI model.
+//   POST   .../transferSchedules                          createTransferSchedule
+//   PUT    .../transferSchedules                          updateTransferSchedule —
+//          COLLECTION path (no {transferScheduleId} in the path; the schedule being
+//          updated is described by the request body).
+//   DELETE .../transferSchedules/{transferScheduleId}     delete (deleteScheduleTransaction)
+//   GET    .../transferSchedules/{transferScheduleId}      getTransferSchedule
+// Create body: TransferScheduleRequest {
+//   destinationAccountId, destinationTransactionInstrument{accountHolderName,
+//     bankAccount, bankAccountNumber}, paymentPreference{paymentPreferencePaymentType
+//     (AMOUNT|PERCENTAGE), value}, sourceAccountId, sourceCurrencyCode, transactionType,
+//   transferScheduleInformation{scheduleEndDate?, scheduleExpression?
+//     {scheduleExpressionType, recurringFrequency?}, scheduleStartDate?, scheduleType?}
+// }
+// Update body: the official TransferSchedule object. Required fields:
+//   transferScheduleId, transactionType, transactionDestinationAccount,
+//   transferScheduleStatus, transferScheduleInformation, transferScheduleFailures.
+// marketplaceId goes in the query string on the mutating schedule calls.
+// Verified against the official sellerWallet_2024-03-01.json model: the
+// digital-signature headers destAccountDigitalSignature and
+// amountDigitalSignature are marked required:true on the mutating operations
+// (transactions POST, transferSchedules POST, transferSchedules PUT).
+export const LIST_SCHEDULES=mop('listTransferSchedules','GET','/finances/transfers/wallet/2024-03-01/transferSchedules','read');
+export const GET_SCHEDULE=mop('getTransferSchedule','GET','/finances/transfers/wallet/2024-03-01/transferSchedules/{transferScheduleId}','read');
+export const CREATE_SCHEDULE=mop('createTransferSchedule','POST','/finances/transfers/wallet/2024-03-01/transferSchedules','reversible-write');
+export const UPDATE_SCHEDULE=mop('updateTransferSchedule','PUT','/finances/transfers/wallet/2024-03-01/transferSchedules','reversible-write');
+export const DELETE_SCHEDULE=mop('deleteTransferSchedule','DELETE','/finances/transfers/wallet/2024-03-01/transferSchedules/{transferScheduleId}','reversible-write');
 
 export class SellerWalletService {
   constructor(private readonly client:AmazonClient) {}
@@ -45,17 +68,11 @@ export class SellerWalletService {
   listTransactions(marketplaceId:string,input:{
     accountId:string;
     nextPageToken?:string;
-    pageSize?:number;
-    createdAfter?:string;
-    createdBefore?:string;
   }) {
     return this.client.request(TRANSACTIONS,marketplaceId,{query:{
       accountId:input.accountId,
       marketplaceId,
-      nextPageToken:input.nextPageToken,
-      pageSize:input.pageSize,
-      createdAfter:input.createdAfter,
-      createdBefore:input.createdBefore
+      nextPageToken:input.nextPageToken
     }});
   }
 
@@ -66,40 +83,87 @@ export class SellerWalletService {
     );
   }
 
+  // Official GET /transferPreview (sellerWallet_2024-03-01): the required
+  // query parameters are sourceCountryCode, sourceCurrencyCode,
+  // destinationCountryCode, destinationCurrencyCode, baseAmount and
+  // marketplaceId.
   previewTransfer(marketplaceId:string,input:{
-    sourceAccountId:string;destinationAccountId:string;amount:string;currencyCode:string;
+    sourceCountryCode:string;
+    sourceCurrencyCode:string;
+    destinationCountryCode:string;
+    destinationCurrencyCode:string;
+    baseAmount:string|number;
   }) {
     return this.client.request(TRANSFER_PREVIEW,marketplaceId,{query:{
       marketplaceId,
-      sourceAccountId:input.sourceAccountId,
-      destinationAccountId:input.destinationAccountId,
-      amount:input.amount,
-      currencyCode:input.currencyCode
+      sourceCountryCode:input.sourceCountryCode,
+      sourceCurrencyCode:input.sourceCurrencyCode,
+      destinationCountryCode:input.destinationCountryCode,
+      destinationCurrencyCode:input.destinationCurrencyCode,
+      baseAmount:input.baseAmount
     }});
   }
 
   async createTransaction(marketplaceId:string,input:{
-    sourceAccountId:string;destinationAccountId:string;amount:string;currencyCode:string;
-    referenceId?:string;idempotencyKey?:string;
+    sourceAccountId:string;
+    destinationTransactionInstrument:{
+      accountHolderName:string;bankAccountNumber:string;
+      bankAccount:{
+        bankAccountOwnershipType:string;accountCountryCode:string;
+        accountCurrency:string;bankAccountNumberTail:string;
+        [k:string]:unknown;
+      };
+    };
+    sourceAmount:{currencyCode:string;currencyAmount:string|number};
+    requestTime:string;
+    destinationAccountId?:string;
+    transactionDescription?:string;
+    customerPaymentReference?:string;
+    transferRateDetails?:unknown;
+    destAccountDigitalSignature:string;
+    amountDigitalSignature:string;
   },approved=false) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request(CREATE_TRANSACTION,marketplaceId,{body:{
-      marketplaceId,
+    // Official TransactionInitiationRequest (sellerWallet_2024-03-01):
+    // required body fields are sourceAccountId, destinationTransactionInstrument,
+    // sourceAmount and requestTime; the digital-signature headers are also
+    // required by the official model.
+    const body:Record<string,unknown>={
       sourceAccountId:input.sourceAccountId,
-      destinationAccountId:input.destinationAccountId,
-      amount:{amount:input.amount,currencyCode:input.currencyCode},
-      referenceId:input.referenceId,
-      idempotencyKey:input.idempotencyKey
-    }});
+      destinationTransactionInstrument:input.destinationTransactionInstrument,
+      sourceAmount:input.sourceAmount,
+      requestTime:input.requestTime
+    };
+    if(input.destinationAccountId!==undefined){
+      body.destinationAccountId=input.destinationAccountId;
+    }
+    if(input.transactionDescription!==undefined){
+      body.transactionDescription=input.transactionDescription;
+    }
+    if(input.customerPaymentReference!==undefined){
+      body.customerPaymentReference=input.customerPaymentReference;
+    }
+    if(input.transferRateDetails!==undefined){
+      body.transferRateDetails=input.transferRateDetails;
+    }
+    return this.client.request(CREATE_TRANSACTION,marketplaceId,{
+      body,
+      headers:{
+        destAccountDigitalSignature:input.destAccountDigitalSignature,
+        amountDigitalSignature:input.amountDigitalSignature
+      }
+    });
   }
 
+  // Official GET /transferSchedules (sellerWallet_2024-03-01): query
+  // parameters are the required accountId and the optional nextPageToken.
   listTransferSchedules(marketplaceId:string,input:{
-    pageSize?:number;nextToken?:string;
-  }={}) {
+    accountId:string;nextPageToken?:string;
+  }) {
     return this.client.request(LIST_SCHEDULES,marketplaceId,{query:{
       marketplaceId,
-      pageSize:input.pageSize,
-      nextToken:input.nextToken
+      accountId:input.accountId,
+      nextPageToken:input.nextPageToken
     }});
   }
 
@@ -111,44 +175,86 @@ export class SellerWalletService {
   }
 
   async createTransferSchedule(marketplaceId:string,input:{
-    sourceAccountId:string;destinationAccountId:string;amount:string;currencyCode:string;
-    frequency:string;startDate?:string;endDate?:string;referenceId?:string;idempotencyKey?:string;
+    sourceAccountId:string;sourceCurrencyCode:string;
+    destinationAccountId:string;
+    destinationTransactionInstrument:{
+      accountHolderName:string;bankAccountNumber:string;
+      bankAccount?:Record<string,unknown>;
+    };
+    paymentPreference:{paymentPreferencePaymentType:'AMOUNT'|'PERCENTAGE';value:number};
+    transactionType:string;
+    transferScheduleInformation:{
+      scheduleType?:string;scheduleStartDate?:string;scheduleEndDate?:string;
+      scheduleExpression?:{scheduleExpressionType:string;recurringFrequency?:string};
+    };
+    destAccountDigitalSignature:string;amountDigitalSignature:string;
   },approved=false) {
     assertExecutionAllowed({risk:'reversible-write',approved});
-    return this.client.request(CREATE_SCHEDULE,marketplaceId,{body:{
-      marketplaceId,
+    const body:Record<string,unknown>={
       sourceAccountId:input.sourceAccountId,
+      sourceCurrencyCode:input.sourceCurrencyCode,
       destinationAccountId:input.destinationAccountId,
-      amount:{amount:input.amount,currencyCode:input.currencyCode},
-      frequency:input.frequency,
-      startDate:input.startDate,
-      endDate:input.endDate,
-      referenceId:input.referenceId,
-      idempotencyKey:input.idempotencyKey
-    }});
+      destinationTransactionInstrument:input.destinationTransactionInstrument,
+      paymentPreference:input.paymentPreference,
+      transactionType:input.transactionType,
+      transferScheduleInformation:input.transferScheduleInformation
+    };
+    return this.client.request(CREATE_SCHEDULE,marketplaceId,{
+      query:{marketplaceId},
+      body,
+      headers:{
+        destAccountDigitalSignature:input.destAccountDigitalSignature,
+        amountDigitalSignature:input.amountDigitalSignature
+      }
+    });
   }
 
-  async updateTransferSchedule(marketplaceId:string,transferScheduleId:string,input:{
-    amount?:string;currencyCode?:string;frequency?:string;startDate?:string;endDate?:string;status?:string;
+  async updateTransferSchedule(marketplaceId:string,input:{
+    transferScheduleId:string;
+    transactionType:string;
+    transactionDestinationAccount:Record<string,unknown>;
+    transferScheduleStatus:string;
+    transferScheduleInformation:Record<string,unknown>;
+    transferScheduleFailures?:unknown;
+    destAccountDigitalSignature:string;amountDigitalSignature:string;
   },approved=false) {
     assertExecutionAllowed({risk:'reversible-write',approved});
-    const body:Record<string,unknown>={marketplaceId};
-    if(input.amount!==undefined)body.amount={amount:input.amount,currencyCode:input.currencyCode};
-    if(input.frequency!==undefined)body.frequency=input.frequency;
-    if(input.startDate!==undefined)body.startDate=input.startDate;
-    if(input.endDate!==undefined)body.endDate=input.endDate;
-    if(input.status!==undefined)body.status=input.status;
+    // The official contract updates at PUT /transferSchedules (collection path):
+    // the schedule being updated is described by the request body, which must be
+    // the official TransferSchedule shape. Official required fields are
+    // transferScheduleId, transactionType, transactionDestinationAccount,
+    // transferScheduleStatus, transferScheduleInformation and
+    // transferScheduleFailures (defaulted to [] when not provided).
+    const body:Record<string,unknown>={
+      transferScheduleId:input.transferScheduleId,
+      transactionType:input.transactionType,
+      transactionDestinationAccount:input.transactionDestinationAccount,
+      transferScheduleStatus:input.transferScheduleStatus,
+      transferScheduleInformation:input.transferScheduleInformation,
+      transferScheduleFailures:input.transferScheduleFailures??[]
+    };
     return this.client.request(
-      {...UPDATE_SCHEDULE,path:UPDATE_SCHEDULE.path.replace('{transferScheduleId}',encodeURIComponent(transferScheduleId))},
-      marketplaceId,{body}
+      UPDATE_SCHEDULE,
+      marketplaceId,
+      {
+        query:{marketplaceId},
+        body,
+        headers:{
+          destAccountDigitalSignature:input.destAccountDigitalSignature,
+          amountDigitalSignature:input.amountDigitalSignature
+        }
+      }
     );
   }
 
+  // Official DELETE /transferSchedules/{transferScheduleId}
+  // (sellerWallet_2024-03-01): requires the marketplaceId query parameter.
   deleteTransferSchedule(marketplaceId:string,transferScheduleId:string,approved=false) {
     assertExecutionAllowed({risk:'reversible-write',approved});
     return this.client.request(
       {...DELETE_SCHEDULE,path:DELETE_SCHEDULE.path.replace('{transferScheduleId}',encodeURIComponent(transferScheduleId))},
-      marketplaceId
+      marketplaceId,
+      {query:{marketplaceId}}
     );
   }
 }

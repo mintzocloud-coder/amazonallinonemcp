@@ -6,12 +6,12 @@ import { deepSubsetMismatches, verificationEvidence } from '../core/verification
 const op=(id:string,method:OperationDescriptor['method'],path:string,risk:OperationDescriptor['risk']='read'):OperationDescriptor=>({
   id:`supplySources.${id}.2020-07-01`,method,path,risk,defaultRatePerSecond:1,defaultBurst:5
 });
-const LIST=op('getSupplySources','GET','/supplySources/2020-07-01/supplySources');
-const GET=op('getSupplySource','GET','/supplySources/2020-07-01/supplySources/{id}');
-const CREATE=op('createSupplySource','POST','/supplySources/2020-07-01/supplySources','high-risk-write');
-const UPDATE=op('updateSupplySource','PUT','/supplySources/2020-07-01/supplySources/{id}','high-risk-write');
-const STATUS=op('updateSupplySourceStatus','PUT','/supplySources/2020-07-01/supplySources/{id}/status','high-risk-write');
-const ARCHIVE=op('archiveSupplySource','DELETE','/supplySources/2020-07-01/supplySources/{id}','high-risk-write');
+export const LIST=op('getSupplySources','GET','/supplySources/2020-07-01/supplySources');
+export const GET=op('getSupplySource','GET','/supplySources/2020-07-01/supplySources/{id}');
+export const CREATE=op('createSupplySource','POST','/supplySources/2020-07-01/supplySources','high-risk-write');
+export const UPDATE=op('updateSupplySource','PUT','/supplySources/2020-07-01/supplySources/{id}','high-risk-write');
+export const STATUS=op('updateSupplySourceStatus','PUT','/supplySources/2020-07-01/supplySources/{id}/status','high-risk-write');
+export const ARCHIVE=op('archiveSupplySource','DELETE','/supplySources/2020-07-01/supplySources/{id}','high-risk-write');
 
 export class SupplySourcesService {
   constructor(private readonly client:AmazonClient) {}

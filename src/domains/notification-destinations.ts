@@ -6,7 +6,7 @@ import {
   verificationEvidence
 } from '../core/verification.js';
 
-const LIST:OperationDescriptor={
+export const LIST:OperationDescriptor={
   id:'notifications.getDestinations.v1',
   method:'GET',
   path:'/notifications/v1/destinations',
@@ -15,7 +15,7 @@ const LIST:OperationDescriptor={
   defaultBurst:5
 };
 
-const GET:OperationDescriptor={
+export const GET:OperationDescriptor={
   id:'notifications.getDestination.v1',
   method:'GET',
   path:'/notifications/v1/destinations/{destinationId}',
@@ -24,7 +24,7 @@ const GET:OperationDescriptor={
   defaultBurst:5
 };
 
-const CREATE:OperationDescriptor={
+export const CREATE:OperationDescriptor={
   id:'notifications.createDestination.v1',
   method:'POST',
   path:'/notifications/v1/destinations',
@@ -33,7 +33,7 @@ const CREATE:OperationDescriptor={
   defaultBurst:5
 };
 
-const DELETE:OperationDescriptor={
+export const DELETE:OperationDescriptor={
   id:'notifications.deleteDestination.v1',
   method:'DELETE',
   path:'/notifications/v1/destinations/{destinationId}',

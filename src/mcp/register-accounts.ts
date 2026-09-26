@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { assertExecutionAllowed } from '../core/policy.js';
 import { guardToolHandler } from './result.js';
 import { getAmazonSession } from '../auth/context.js';
 import { getSellerConnections, publicConnectionView } from '../auth/seller-connections.js';
@@ -46,6 +47,11 @@ export function registerAccountTools(server: McpServer): void {
     inputSchema:z.object({
       sellerId:z.string().min(1),approved:z.literal(true)
     }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Set primary seller' }
-  },input=>guardToolHandler(async () => await setPrimarySellerAccount(input.sellerId)));
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false, title: 'Set primary seller' }
+  },input=>guardToolHandler(async () => {
+    // Local account-settings mutation, not a live Amazon call — still gated
+    // like every other mutating tool before any state can change.
+    assertExecutionAllowed({risk:'reversible-write',approved:input.approved});
+    return await setPrimarySellerAccount(input.sellerId);
+  }));
 }

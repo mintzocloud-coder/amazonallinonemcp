@@ -25,7 +25,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   campaigns:op(
     'campaigns',
     'GET',

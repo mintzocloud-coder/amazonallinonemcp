@@ -82,9 +82,17 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     if(!r)throw new InvalidGrantError('Invalid refresh token');
     // Keep the whole bearer lineage on one stable session family id. For
     // bearer lineages issued before multi-seller support, recover the family
-    // via the seller connection list when possible.
+    // via the seller connection list only when the seller is attached to
+    // exactly ONE family: with zero or 2+ matches (same seller authorized
+    // under two separate logins) mint a fresh family instead, so the refresh
+    // can never silently land the lineage in another login's family.
+    // The fresh family follows the same path as ensureFamilyConnection —
+    // it starts empty and the bearer-bound seller is re-upserted into it.
+    const matches=r.amazon.sellerId
+      ? await this.connections?.findFamiliesBySellerId(r.amazon.sellerId)
+      : undefined;
     const familyId=r.familyId
-      ?? await this.connections?.findFamilyBySellerId(r.amazon.sellerId??'')
+      ?? (matches?.length===1 ? matches[0] : undefined)
       ?? randomUUID();
     const issued=await this.clientsStore.issue({
       clientId:client.client_id,

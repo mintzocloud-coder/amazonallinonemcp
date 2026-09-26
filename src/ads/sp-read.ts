@@ -11,7 +11,7 @@ function readOp(id:string,path:string):AdsOperation {
   };
 }
 
-const OPS={
+export const OPS= {
   campaigns:readOp('listCampaigns.v2','/v2/sp/campaigns'),
   campaign:readOp('getCampaign.v2','/v2/sp/campaigns/{id}'),
   adGroups:readOp('listAdGroups.v2','/v2/sp/adGroups'),

@@ -10,10 +10,10 @@ const op=(id:string,path:string):OperationDescriptor=>({
   defaultBurst:5
 });
 
-const ITEM_TOPICS=op('getItemReviewTopics','/customerFeedback/2024-06-01/items/{asin}/reviews/topics');
-const ITEM_TRENDS=op('getItemReviewTrends','/customerFeedback/2024-06-01/items/{asin}/reviews/trends');
-const NODE_TOPICS=op('getBrowseNodeReviewTopics','/customerFeedback/2024-06-01/browseNodes/{browseNodeId}/reviews/topics');
-const NODE_TRENDS=op('getBrowseNodeReviewTrends','/customerFeedback/2024-06-01/browseNodes/{browseNodeId}/reviews/trends');
+export const ITEM_TOPICS=op('getItemReviewTopics','/customerFeedback/2024-06-01/items/{asin}/reviews/topics');
+export const ITEM_TRENDS=op('getItemReviewTrends','/customerFeedback/2024-06-01/items/{asin}/reviews/trends');
+export const NODE_TOPICS=op('getBrowseNodeReviewTopics','/customerFeedback/2024-06-01/browseNodes/{browseNodeId}/reviews/topics');
+export const NODE_TRENDS=op('getBrowseNodeReviewTrends','/customerFeedback/2024-06-01/browseNodes/{browseNodeId}/reviews/trends');
 
 export class CustomerFeedbackService {
   constructor(private readonly client:AmazonClient) {}

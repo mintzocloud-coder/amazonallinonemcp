@@ -11,8 +11,12 @@ async function filesUnder(dir){
   return out;
 }
 
+// The count is derived from the actual registry (register-*.ts), never a
+// hardcoded number. The generated catalog is excluded from the scan: its own
+// header comment contains a registerTool('name', ...) example that the name
+// regex would otherwise count as a phantom extra tool.
 const mcpFiles=(await filesUnder('src/mcp'))
-  .filter(path=>path.endsWith('.ts'));
+  .filter(path=>path.endsWith('.ts')&&!path.endsWith('.generated.ts'));
 
 const names=[];
 const dynamicSchemaUses=[];

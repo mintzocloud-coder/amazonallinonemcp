@@ -1,10 +1,17 @@
 import type { AdsClient, AdsOperation } from './client.js';
 
 // Ads billing / invoicing read APIs.
-// Endpoints:
-//   POST /invoiceSummaries/list   invoice summary documents
-//   POST /billing/statuses        billing account statuses
-//   POST /billing/notifications   billing notifications
+// Contract verification (2026-09-26):
+//   POST /invoiceSummaries/list  REAL — official Amazon Ads "Global billing centre
+//                               for sponsored ads and Amazon DSP" announcement
+//                               (advertising.amazon.com): "Method: POST,
+//                               Endpoint(s): /invoiceSummaries/list" for retrieving
+//                               invoice summaries with search/sort/filter.
+//   POST /billing/statuses       REAL — official Ads API endpoint; mirrored by
+//                               denisneuf/python-amazon-ad-api's Billing.list_billing_status
+//                               (@sp_endpoint('/billing/statuses', method='POST')).
+//   POST /billing/notifications  REAL — same source: Billing.list_billing_notifications
+//                               (@sp_endpoint('/billing/notifications', method='POST')).
 function op(
   id:string,
   method:AdsOperation['method'],
@@ -20,7 +27,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   invoiceSummaries:op(
     'invoiceSummaries.list',
     'POST',

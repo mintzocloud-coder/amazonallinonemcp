@@ -58,10 +58,10 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },input=>guardToolHandler(async () => await runtime().aplus.create(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('create_data_kiosk_query',{
-    description:'Define a Data Kiosk GraphQL analytics query without running it. To run a query asynchronously use start_data_kiosk_query_job; to inspect saved queries use list_data_kiosk_queries. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the GraphQL query string. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.string().min(1)}),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Create data kiosk query' }
-  },input=>guardToolHandler(async () => await runtime().dataKiosk.create(input.marketplaceId,input.query)));
+    description:'Create a Data Kiosk GraphQL analytics query on Amazon and start its execution — this consumes your Data Kiosk query quota. Use list_data_kiosk_queries to inspect saved queries and get_data_kiosk_query to poll status. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), the GraphQL query string, and approved=true. Mutating: changes live Amazon data. Confirm with the user before calling.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.string().min(1),approved:z.literal(true)}),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create data kiosk query' }
+  },input=>guardToolHandler(async () => await runtime().dataKiosk.create(input.marketplaceId,input.query,input.approved)));
 
   server.registerTool('list_replenishment_offer_metrics',{
     description:'Fetch Subscribe and Save offer-level replenishment metrics using the official request schema. Use this for per-offer metrics; get_replenishment_partner_metrics is the selling-partner-level counterpart. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the request body; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Read-only.',
@@ -155,15 +155,17 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
 
 
   server.registerTool('start_data_kiosk_query_job',{
-    description:'Run a Data Kiosk GraphQL analytics query as a durable local async job and return immediately with a local jobId. Poll progress with refresh_data_kiosk_query_job and inspect the job with get_async_job. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the GraphQL query string. Read-only.',
+    description:'Run a Data Kiosk GraphQL analytics query as a durable local async job and return immediately with a local jobId. This creates and starts the query on Amazon (consumes query quota). Poll progress with refresh_data_kiosk_query_job and inspect the job with get_async_job. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), the GraphQL query string, and approved=true. Mutating: changes live Amazon data. Confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      query:z.string().min(1)
+      query:z.string().min(1),
+      approved:z.literal(true)
     }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Start data kiosk query job' }
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Start data kiosk query job' }
   },input=>guardToolHandler(async () => await runtime().asyncJobs.startDataKioskQuery(
     input.marketplaceId,
-    input.query
+    input.query,
+    input.approved
   )));
 
   server.registerTool('refresh_data_kiosk_query_job',{
@@ -423,7 +425,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('send_notification_test',{
-    description:'Fire a test notification event for a notification type to verify its destination receives events. Use this to confirm delivery before real events flow; inspect received events with list_notification_events. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), notificationType, and approved=true. Test action: fires a live test event. Requires owner approval — confirm with the user before calling.',
+    description:'Trigger a REAL notification delivery for a notification type — Amazon sends a live event to the subscribed destination, not a dry run. Use this to verify a destination before real traffic flows; inspect received events with list_notification_events. Requires marketplaceId, notificationType, and approved=true. Mutating: dispatches a live event. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       notificationType:z.string().min(1),
@@ -475,7 +477,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('upload_file',{
-    description:'Upload a file through the Uploads API (create-destination + PUT) and return its uploadDestinationId. This is the generic upload used by feeds, reports, and messaging attachments; prefer send_messaging_action_with_attachments for buyer messages with files. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), resource, contentType, fileBytesBase64, and approved=true. File write. Requires owner approval — confirm with the user before calling.',
+    description:'Upload a file through the Uploads API (create-destination + PUT) and return its uploadDestinationId. This is the generic upload used by feeds, reports, and messaging attachments; prefer send_messaging_action_with_attachments for buyer messages with files. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), resource, contentType, fileBytesBase64, and approved=true. Mutating: writes file bytes to Amazon. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resource:z.string().min(1),

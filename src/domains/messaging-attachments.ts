@@ -92,6 +92,20 @@ export class MessagingAttachmentService {
       throw new Error('Messaging attachments must contain 1 to 5 files');
     }
 
+    // Approval gate FIRST: every step below touches Amazon (action-discovery
+    // read, file uploads, final send), so nothing may run before the owner
+    // approves this mutating send.
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const decoded=attachments.map(attachment=>({
+      fileName:attachment.fileName,
+      contentType:attachment.contentType,
+      bytes:decodeBase64(attachment.contentBase64)
+    }));
+
     const allowedActions=await this.messaging.getActionsForOrder(
       marketplaceId,
       amazonOrderId
@@ -111,13 +125,12 @@ export class MessagingAttachmentService {
     }
 
     const uploaded=[];
-    for(const attachment of attachments){
-      const bytes=decodeBase64(attachment.contentBase64);
+    for(const attachment of decoded){
       const result=await this.uploads.createAndUpload(
         marketplaceId,
         {
           resource:path,
-          content:bytes,
+          content:attachment.bytes,
           contentType:attachment.contentType
         }
       );
@@ -126,13 +139,6 @@ export class MessagingAttachmentService {
         fileName:attachment.fileName
       });
     }
-
-    // Final message send is the consequential action. Runtime approval is
-    // checked immediately before this operation.
-    assertExecutionAllowed({
-      risk:'high-risk-write',
-      approved
-    });
 
     const body={
       ...messageBody,

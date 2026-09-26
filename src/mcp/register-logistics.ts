@@ -305,12 +305,12 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   )));
 
   server.registerTool('list_inbound_transportation_options',{
-    description:'Show the FBA inbound transportation options already generated for a shipment. Unlike the packing and placement lists, this one is per shipment. Use generate_inbound_transportation_options first if none exist; use confirm_inbound_transportation_options to lock the choice. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and shipmentId; paginate with nextToken. Read-only.',
+    description:'List the FBA inbound transportation options already generated for a plan. Unlike shipment-scoped lists, this one is plan-scoped. Use generate_inbound_transportation_options first if none exist; use confirm_inbound_transportation_options to lock the choice. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with paginationToken. Read-only.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),paginationToken:z.string().optional()
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound transportation options' }
-  },input=>guardToolHandler(async () => await runtime().fbaInbound.listTransportationOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listTransportationOptions(input.marketplaceId,input.inboundPlanId,undefined,input.paginationToken)));
 
   server.registerTool('confirm_inbound_transportation_options',{
     description:'Lock in the chosen FBA inbound transportation options for a plan. This is the mutating step of the generate -> list -> confirm transportation sequence. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, the confirmation body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',

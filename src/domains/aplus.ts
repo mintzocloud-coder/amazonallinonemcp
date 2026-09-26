@@ -21,56 +21,56 @@ const op=(
   defaultBurst:10
 });
 
-const SEARCH=op(
+export const SEARCH=op(
   'searchContentDocuments',
   'GET',
   '/aplus/2020-11-01/contentDocuments'
 );
-const CREATE=op(
+export const CREATE=op(
   'createContentDocument',
   'POST',
   '/aplus/2020-11-01/contentDocuments',
   'reversible-write'
 );
-const GET=op(
+export const GET=op(
   'getContentDocument',
   'GET',
   '/aplus/2020-11-01/contentDocuments/{key}'
 );
-const UPDATE=op(
+export const UPDATE=op(
   'updateContentDocument',
   'POST',
   '/aplus/2020-11-01/contentDocuments/{key}',
   'reversible-write'
 );
-const LIST_RELATIONS=op(
+export const LIST_RELATIONS=op(
   'listContentDocumentAsinRelations',
   'GET',
   '/aplus/2020-11-01/contentDocuments/{key}/asins'
 );
-const RELATIONS=op(
+export const RELATIONS=op(
   'postContentDocumentAsinRelations',
   'POST',
   '/aplus/2020-11-01/contentDocuments/{key}/asins',
   'reversible-write'
 );
-const APPROVE=op(
+export const APPROVE=op(
   'postContentDocumentApprovalSubmission',
   'POST',
   '/aplus/2020-11-01/contentDocuments/{key}/approvalSubmissions',
   'high-risk-write'
 );
-const VALIDATE_ASINS=op(
+export const VALIDATE_ASINS=op(
   'validateContentAsinValidations',
   'POST',
   '/aplus/2020-11-01/contentAsinValidations'
 );
-const LIST_PUBLISH_RECORDS=op(
+export const LIST_PUBLISH_RECORDS=op(
   'listContentPublishRecords',
   'GET',
   '/aplus/2020-11-01/contentPublishRecords'
 );
-const SUSPEND=op(
+export const SUSPEND=op(
   'suspendContentDocumentSubmissions',
   'POST',
   '/aplus/2020-11-01/contentDocuments/{key}/suspendSubmissions',

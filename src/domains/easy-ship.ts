@@ -6,7 +6,7 @@ import {
   verificationEvidence
 } from '../core/verification.js';
 
-const SLOTS:OperationDescriptor={
+export const SLOTS:OperationDescriptor={
   id:'easyShip.listHandoverSlots.2022-03-23',
   method:'POST',
   path:'/easyShip/2022-03-23/timeSlot',
@@ -15,7 +15,7 @@ const SLOTS:OperationDescriptor={
   defaultBurst:5
 };
 
-const GET:OperationDescriptor={
+export const GET:OperationDescriptor={
   id:'easyShip.getScheduledPackage.2022-03-23',
   method:'GET',
   path:'/easyShip/2022-03-23/package',
@@ -24,7 +24,7 @@ const GET:OperationDescriptor={
   defaultBurst:5
 };
 
-const CREATE:OperationDescriptor={
+export const CREATE:OperationDescriptor={
   id:'easyShip.createScheduledPackage.2022-03-23',
   method:'POST',
   path:'/easyShip/2022-03-23/package',
@@ -33,7 +33,7 @@ const CREATE:OperationDescriptor={
   defaultBurst:5
 };
 
-const UPDATE:OperationDescriptor={
+export const UPDATE:OperationDescriptor={
   id:'easyShip.updateScheduledPackages.2022-03-23',
   method:'PATCH',
   path:'/easyShip/2022-03-23/package',
@@ -42,7 +42,7 @@ const UPDATE:OperationDescriptor={
   defaultBurst:5
 };
 
-const BULK:OperationDescriptor={
+export const BULK:OperationDescriptor={
   id:'easyShip.createScheduledPackageBulk.2022-03-23',
   method:'POST',
   path:'/easyShip/2022-03-23/packages/bulk',

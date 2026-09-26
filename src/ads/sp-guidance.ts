@@ -23,7 +23,7 @@ function guidanceOp(
   };
 }
 
-const OPS={
+export const OPS= {
   keywordRecommendations:guidanceOp(
     'keywordRecommendations',
     '/sp/targets/keywords/recommendations'

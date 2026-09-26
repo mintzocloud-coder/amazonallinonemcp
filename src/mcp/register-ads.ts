@@ -285,85 +285,23 @@ export function registerAdsTools(
   }));
 
 
-  server.registerTool('ads_check_program_eligibility', {
-    description:
-      'Check whether an advertiser account is eligible for Amazon Ads programs, optionally skipping billing checks. Use this for advertiser-level program eligibility; use ads_check_product_eligibility for per-product eligibility by ad type. Requires advertiserAccountId; skipAllBillingChecks is optional. Read-only.',
-    inputSchema: z.object({
-      advertiserAccountId: z.string().min(1),
-      skipAllBillingChecks: z.boolean().optional()
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads check program eligibility' }
-  }, input => guardToolHandler(async () => {
-    const ads = runtime();
-    return await ads.officialMcp.eligibilityPrograms(
-      input.advertiserAccountId,
-      input.skipAllBillingChecks
-    );
-  }));
-
-  server.registerTool('ads_check_product_eligibility', {
-    description:
-      'Check whether specific products are eligible to advertise for a given ad type. Use this for per-product checks (sp, sb, or sd); use ads_check_program_eligibility for advertiser-level program eligibility. Requires advertiserAccountId and productDetailsList with at least one product; adType is sp, sb, or sd; locale is optional. Read-only.',
-    inputSchema: z.object({
-      advertiserAccountId: z.string().min(1),
-      productDetailsList: z.array(z.unknown()).min(1),
-      adType: z.enum(['sp','sb','sd']),
-      locale: z.string().optional()
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads check product eligibility' }
-  }, input => guardToolHandler(async () => {
-    const ads = runtime();
-    return await ads.officialMcp.productEligibility(
-      input.advertiserAccountId,
-      input.productDetailsList,
-      input.adType,
-      input.locale
-    );
-  }));
-
-  server.registerTool('ads_create_campaign_report', {
-    description:
-      'Create a campaign-scoped unified report through the official Amazon Ads reporting workflow; report creation does not change campaign spend. Use this for campaign-scoped reports; use ads_create_report for general reports and ads_retrieve_report to fetch results of reports you already created. Requires advertiserAccountId and a reports array. Read-only.',
-    inputSchema: z.object({
-      advertiserAccountId: z.string().min(1),
-      reports: z.array(z.unknown()).min(1)
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads create campaign report' }
-  }, input => guardToolHandler(async () => {
-    const ads = runtime();
-    return await ads.officialMcp.createCampaignReport(
-      input.advertiserAccountId,
-      input.reports
-    );
-  }));
-
-  server.registerTool('ads_create_report', {
-    description:
-      'Create a general unified Amazon Ads report through the official Ads reporting workflow; report creation does not change campaign spend. Use this for general reports; use ads_create_campaign_report for campaign-scoped reports and ads_retrieve_report to fetch results. Requires advertiserAccountId and a reports array. Read-only.',
-    inputSchema: z.object({
-      advertiserAccountId: z.string().min(1),
-      reports: z.array(z.unknown()).min(1)
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads create report' }
-  }, input => guardToolHandler(async () => {
-    const ads = runtime();
-    return await ads.officialMcp.createReport(
-      input.advertiserAccountId,
-      input.reports
-    );
-  }));
-
-  server.registerTool('ads_retrieve_report', {
-    description:
-      'Fetch the results of one or more already-created unified Amazon Ads reports. Use this only after ads_create_report or ads_create_campaign_report has created a report; it accepts up to 50 reportIds. Requires reportIds (max 50). Read-only.',
-    inputSchema: z.object({
-      reportIds: z.array(z.string().min(1)).min(1).max(50)
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads retrieve report' }
-  }, input => guardToolHandler(async () => {
-    const ads = runtime();
-    return await ads.officialMcp.retrieveReport(input.reportIds);
-  }));
+// REMOVED (round-4 audit fix): 5 official Amazon Ads MCP tool registrations
+// (ads_check_program_eligibility, ads_check_product_eligibility,
+// ads_create_campaign_report, ads_create_report, ads_retrieve_report).
+//
+// Why: the previous wiring used an invented transport (POST /mcp/{tool} to a
+// CloudFront docs CDN default URL) with unverifiable server-side tool names.
+// The client (src/ads/official-mcp.ts) now implements the verified official
+// transport — regional endpoints (advertising-ai[.eu|-fe].amazon.com/mcp),
+// standard MCP JSON-RPC `tools/call`, and the correct auth headers — but the
+// exact server-side tool names were NOT verifiable from an authoritative
+// source (open beta, volatile surface). Shipping guessed names would be a
+// fake integration, so the registrations were removed, not merely broken.
+// (The removed code is preserved in git history.)
+//
+// To re-enable: verify the namespaced tool names against the live server's
+// own `tools/list` output, pass them to AdsOfficialMcpClient.callTool(),
+// and re-add the registrations here.
 
 
   server.registerTool('ads_sp_update_campaign', {
@@ -805,7 +743,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_create_target', {
     description:
-      'Create one Sponsored Brands target via the Unified API: a keyword, product, product-category, or theme target. Find the adGroupId first with ads_sb_list_ad_groups. Requires profileId, kind (KEYWORD, PRODUCT, PRODUCT_CATEGORY, THEME), adGroupId, and approved true; each kind has its own fields (keyword and matchType, or productId). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+      'Create a Sponsored Brands target (keyword, product, product-category, or theme) via the Unified API. Find the adGroupId first with ads_sb_list_ad_groups. Requires profileId and a target object: kind (KEYWORD, PRODUCT, PRODUCT_CATEGORY, THEME), adGroupId, approved=true are nested inside target. Each kind has its own fields. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       target: z.discriminatedUnion('kind', [
@@ -1694,13 +1632,16 @@ export function registerAdsTools(
   // below to CREATE or ARCHIVE (delete) v3 entities.
   server.registerTool('ads_sp_create_campaign',{
     description:
-      'Create one Sponsored Products campaign via the v3 API. Use this to ADD a campaign; use ads_sp_update_campaign (legacy v2) to change name, state, or dailyBudget of an existing one. Requires profileId (find via ads_list_profiles), name, targetingType (MANUAL, AUTO), approved true; state, dailyBudget, startDate, endDate, portfolioId optional. Mutating: changes Amazon data. Requires owner approval — confirm with the user before calling.',
+      'Create one Sponsored Products campaign via the v3 API. Use this to ADD a campaign; use ads_sp_update_campaign (legacy v2) to change name, state, or dailyBudget of an existing one. Requires profileId (find via ads_list_profiles), name, targetingType (MANUAL, AUTO), budget ({budgetType:\'DAILY\', budget} — the official v3 budget object), approved true; state, startDate, endDate, portfolioId optional. Mutating: changes Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       name:z.string().min(1),
       targetingType:z.enum(['MANUAL','AUTO']),
       state:z.enum(['ENABLED','PAUSED']).optional(),
-      dailyBudget:z.number().positive().optional(),
+      budget:z.object({
+        budgetType:z.literal('DAILY'),
+        budget:z.number().positive()
+      }),
       startDate:z.string().regex(/^\d{8}$/).optional(),
       endDate:z.string().regex(/^\d{8}$/).optional(),
       portfolioId:spId.optional(),
@@ -1865,13 +1806,13 @@ export function registerAdsTools(
 
   server.registerTool('ads_create_portfolios',{
     description:
-      'Create one or more Amazon Ads portfolios via the v3 Portfolios API. Requires profileId (your Ads account profile — find via ads_list_profiles), portfolios (each with name, state enabled|paused|archived, optional budget), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+      'Create one or more Amazon Ads portfolios via the v3 Portfolios API. Requires profileId (your Ads account profile — find via ads_list_profiles), portfolios (each with name, state enabled|paused|archived, and budget — amount+policy, with optional startDate/endDate), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       portfolios:z.array(z.object({
         name:z.string().min(1),
         state:portfolioState,
-        budget:portfolioBudgetSchema.optional()
+        budget:portfolioBudgetSchema
       }).strict()).min(1).max(100),
       approved:z.literal(true)
     }),
@@ -2001,9 +1942,13 @@ export function registerAdsTools(
 
 
   // ---- Recommendations ----
+  // Contract note: only GET /sp/campaign/recommendations exists in the official
+  // Ads API contracts. The POST filter variant (ads_sp_fetch_campaign_recommendations)
+  // and the /recommendations/{list,apply,update} tools were removed because no
+  // official contract defines them.
   server.registerTool('ads_sp_campaign_recommendations',{
     description:
-      'Get Sponsored Products campaign recommendations — Amazon\'s suggested improvements for your campaigns. Use this READ path for a quick look; use ads_sp_fetch_campaign_recommendations to filter by campaign or ad group. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+      'Get Sponsored Products campaign recommendations — Amazon\'s suggested improvements for your campaigns (bid, budget, targeting). This is the only recommendations endpoint in the official Ads API contract. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
     }),
@@ -2012,80 +1957,6 @@ export function registerAdsTools(
     const ads=runtime();
     return await new RecommendationsService(ads.client).spCampaignRecommendations(
       input.profileId
-    );
-  }));
-
-  server.registerTool('ads_sp_fetch_campaign_recommendations',{
-    description:
-      'Fetch Sponsored Products campaign recommendations with filters. Use this when you only want recommendations for specific campaigns or ad groups; use ads_sp_campaign_recommendations for the unfiltered read. Requires profileId (your Ads account profile — find via ads_list_profiles); campaignIds, adGroupIds, pageSize, nextToken optional. Read-only.',
-    inputSchema:z.object({
-      profileId:z.string().min(1),
-      campaignIds:spIdList.optional(),
-      adGroupIds:spIdList.optional(),
-      pageSize:z.number().int().min(1).max(100).optional(),
-      nextToken:z.string().optional()
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp fetch campaign recommendations' }
-  },input=>guardToolHandler(async () => {
-    const ads=runtime();
-    return await new RecommendationsService(ads.client).spFetchCampaignRecommendations(
-      input.profileId,
-      input
-    );
-  }));
-
-  server.registerTool('ads_list_recommendations',{
-    description:
-      'List tactical recommendations (beta) — Amazon\'s cross-entity improvement suggestions. Use this to REVIEW suggestions; use ads_apply_recommendations only when the user has explicitly agreed to apply them. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
-    inputSchema:z.object({
-      profileId:z.string().min(1)
-    }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list recommendations' }
-  },input=>guardToolHandler(async () => {
-    const ads=runtime();
-    return await new RecommendationsService(ads.client).listRecommendations(
-      input.profileId
-    );
-  }));
-
-  server.registerTool('ads_apply_recommendations',{
-    description:
-      'Apply Amazon\'s tactical recommendations — this CHANGES live campaigns. CAUTION: apply only recommendations the user has explicitly reviewed; prefer one at a time. Requires profileId (find via ads_list_profiles), recommendations (each with recommendationId), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({
-      profileId:z.string().min(1),
-      recommendations:z.array(z.object({
-        recommendationId:z.union([z.string(),z.number()])
-      }).passthrough()).min(1).max(50),
-      approved:z.literal(true)
-    }),
-    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads apply recommendations' }
-  },input=>guardToolHandler(async () => {
-    const ads=runtime();
-    return await new RecommendationsService(ads.client).applyRecommendations(
-      input.profileId,
-      input
-    );
-  }));
-
-  server.registerTool('ads_update_recommendation',{
-    description:
-      'Update (accept/dismiss or edit) one tactical recommendation by its ID. Use this to mark a recommendation handled without applying it. Requires profileId (your Ads account profile — find via ads_list_profiles), recommendationId, an update object (e.g. status), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({
-      profileId:z.string().min(1),
-      recommendationId:z.union([z.string(),z.number()]),
-      update:z.record(z.any()),
-      approved:z.literal(true)
-    }),
-    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads update recommendation' }
-  },input=>guardToolHandler(async () => {
-    const ads=runtime();
-    return await new RecommendationsService(ads.client).updateRecommendation(
-      input.profileId,
-      {
-        recommendationId:input.recommendationId,
-        payload:input.update,
-        approved:input.approved
-      }
     );
   }));
 

@@ -2,7 +2,7 @@ import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 
-const ACTIONS:OperationDescriptor={
+export const ACTIONS:OperationDescriptor={
   id:'solicitations.getSolicitationActionsForOrder.v1',
   method:'GET',
   path:'/solicitations/v1/orders/{amazonOrderId}',

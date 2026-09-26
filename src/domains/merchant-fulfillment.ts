@@ -3,7 +3,7 @@ import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 import { verificationEvidence } from '../core/verification.js';
 
-const ELIGIBLE:OperationDescriptor={
+export const ELIGIBLE:OperationDescriptor={
   id:'merchantFulfillment.getEligibleShipmentServices.v0',
   method:'POST',
   path:'/mfn/v0/eligibleShippingServices',
@@ -11,7 +11,7 @@ const ELIGIBLE:OperationDescriptor={
   defaultRatePerSecond:6,
   defaultBurst:12
 };
-const ADDITIONAL:OperationDescriptor={
+export const ADDITIONAL:OperationDescriptor={
   id:'merchantFulfillment.getAdditionalSellerInputs.v0',
   method:'POST',
   path:'/mfn/v0/additionalSellerInputs',
@@ -19,7 +19,7 @@ const ADDITIONAL:OperationDescriptor={
   defaultRatePerSecond:1,
   defaultBurst:1
 };
-const CREATE:OperationDescriptor={
+export const CREATE:OperationDescriptor={
   id:'merchantFulfillment.createShipment.v0',
   method:'POST',
   path:'/mfn/v0/shipments',
@@ -27,7 +27,7 @@ const CREATE:OperationDescriptor={
   defaultRatePerSecond:2,
   defaultBurst:2
 };
-const GET:OperationDescriptor={
+export const GET:OperationDescriptor={
   id:'merchantFulfillment.getShipment.v0',
   method:'GET',
   path:'/mfn/v0/shipments/{shipmentId}',
@@ -35,7 +35,7 @@ const GET:OperationDescriptor={
   defaultRatePerSecond:1,
   defaultBurst:1
 };
-const CANCEL:OperationDescriptor={
+export const CANCEL:OperationDescriptor={
   id:'merchantFulfillment.cancelShipment.v0',
   method:'DELETE',
   path:'/mfn/v0/shipments/{shipmentId}',

@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const COMPETITIVE: OperationDescriptor = {
+export const COMPETITIVE: OperationDescriptor = {
   id: 'pricing.getCompetitiveSummary.2022-05-01',
   method: 'POST',
   path: '/batches/products/pricing/2022-05-01/items/competitiveSummary',
@@ -10,7 +10,7 @@ const COMPETITIVE: OperationDescriptor = {
   defaultBurst: 1
 };
 
-const FOEP: OperationDescriptor = {
+export const FOEP: OperationDescriptor = {
   id: 'pricing.getFeaturedOfferExpectedPriceBatch.2022-05-01',
   method: 'POST',
   path: '/batches/products/pricing/2022-05-01/offer/featuredOfferExpectedPrice',

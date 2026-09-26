@@ -142,7 +142,8 @@ The approval is bound to:
 
 - tool name
 - seller ID
-- marketplace/profile/advertiser scope when supplied
+- marketplace/profile/advertiser scope — required (`scopeId`, or `marketplaceId`
+  as its alias); scope-less grants are no longer issued
 - expiry
 - one-time replay record
 

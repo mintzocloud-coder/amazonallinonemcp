@@ -36,6 +36,15 @@ export const ADS_API_ENDPOINTS: Record<AdsRegion, string> = {
   fe: 'https://advertising-api-fe.amazon.com'
 };
 
+export const LIST_PROFILES: AdsOperation = {
+  id: 'ads.profiles.list.v2',
+  method: 'GET',
+  path: '/v2/profiles',
+  risk: 'read',
+  defaultRatePerSecond: 1,
+  defaultBurst: 5
+};
+
 export class AdsClient {
   constructor(
     private readonly tokenProvider: AccessTokenProvider,
@@ -48,15 +57,7 @@ export class AdsClient {
   ) {}
 
   async listProfiles<T = AdsProfile[]>(): Promise<T> {
-    const operation: AdsOperation = {
-      id: 'ads.profiles.list.v2',
-      method: 'GET',
-      path: '/v2/profiles',
-      risk: 'read',
-      defaultRatePerSecond: 1,
-      defaultBurst: 5
-    };
-    return this.request<T>(operation, undefined);
+    return this.request<T>(LIST_PROFILES, undefined);
   }
 
   async request<T>(

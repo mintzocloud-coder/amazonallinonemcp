@@ -36,13 +36,13 @@ describe('Portfolios v3',()=>{
     const service=new PortfoliosService({request} as any);
 
     await expect(service.createPortfolios('PROFILE1',{
-      portfolios:[{name:'Brand A',state:'enabled'}],
+      portfolios:[{name:'Brand A',state:'enabled',budget:{budget:100,policy:'monthlyRecurring'}}],
       approved:true
     })).rejects.toThrow(/Runtime owner approval required/);
 
     const result=await withApprovalGrant(grant('ads_create_portfolios'),()=>
       service.createPortfolios('PROFILE1',{
-        portfolios:[{name:'Brand A',state:'enabled'}],
+        portfolios:[{name:'Brand A',state:'enabled',budget:{budget:100,policy:'monthlyRecurring'}}],
         approved:true
       })
     );
@@ -52,6 +52,10 @@ describe('Portfolios v3',()=>{
     expect(createOp.id).toBe('ads.portfolios.create.v3');
     expect(createOp.path).toBe('/portfolios');
     expect(request.mock.calls[0][2].headers.Accept).toBe(PORTFOLIO_V3_ACCEPT);
+    // official v3 requires budget (amount+policy) on create — it must go on the wire
+    expect(request.mock.calls[0][2].body).toEqual({
+      portfolios:[{name:'Brand A',state:'enabled',budget:{budget:100,policy:'monthlyRecurring'}}]
+    });
   });
 
   it('updates portfolios via PUT /portfolios',async()=>{

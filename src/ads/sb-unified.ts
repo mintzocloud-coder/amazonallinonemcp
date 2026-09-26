@@ -20,7 +20,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   createCampaigns:op(
     'createCampaigns',
     '/adsApi/v1/create/campaigns',

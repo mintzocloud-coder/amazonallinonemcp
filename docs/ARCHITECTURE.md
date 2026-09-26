@@ -13,6 +13,39 @@
 9. Read back and verify postconditions.
 10. Persist evidence and audit records.
 
+## Contract verification
+
+The HTTP-contract forever guard (`tests/http-contract-coverage.test.ts`) locks
+in the one-time manual verification of every operation descriptor's exact
+method + path against Amazon's official contracts (performed 2026-09-26
+against the `amzn/selling-partner-api-models` OpenAPI JSONs for SP-API and
+Amazon's official Ads Postman collections / unified campaign OpenAPI spec for
+Ads). It cross-checks three developer-authored artifacts against each other:
+
+- source descriptors (`src/domains`, `src/ads`) vs the runtime inventory
+  (`tests/http-contract/all-operations.ts`),
+- both vs the official-method+path registry
+  (`tests/http-contract/expected-contracts.ts`),
+- all three vs invocation tests (`tests/http-contract/*.contract.ts` via
+  `assertContract`, plus genuine mock-backed focused tests detected by AST in
+  `tests/http-contract/descriptor-inventory.ts`).
+
+Trust model, stated plainly: the registry's "official" status rests on that
+manual 2026-09-26 verification — there is no automated re-check against
+Amazon's live specs. The guard guarantees drift prevention (a new descriptor
+without a registry row fails; a stale or disagreeing row fails; an unwired
+module fails; an operation with no genuine invocation test fails). It does
+NOT detect a from-scratch fabrication where a fake descriptor, a plausible
+registry row, and a fake test are all consistent with each other; that needs
+human review against Amazon's published specs.
+
+Recommended follow-up: vendor the official spec models the registry was
+verified against (or a hash manifest of them) under `scripts/vendor-contracts/`,
+so a future CI step can re-check the registry against the pinned specs instead
+of relying on the manual verification alone. This was deliberately not done
+yet: the full official model set (68 SP-API OpenAPI JSONs + Ads Postman
+collections) is too large to vendor casually without bloating the repo.
+
 ## Long-running operations
 
 Reports, feeds, Data Kiosk and asynchronous Amazon operations should return durable job IDs rather than holding an MCP request open for several minutes.

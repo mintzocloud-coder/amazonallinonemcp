@@ -67,7 +67,7 @@ function negOp(
   };
 }
 
-const OPS={
+export const OPS= {
   listNegativeKeywords:negOp(
     'listNegativeKeywords','POST','/sp/negativeKeywords/list','read'
   ),

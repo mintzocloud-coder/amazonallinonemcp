@@ -13,23 +13,23 @@ export type ListingPatch = {
 
 const ITEM_PATH='/listings/2021-08-01/items/{sellerId}/{sku}';
 
-const GET: OperationDescriptor = {
+export const GET: OperationDescriptor = {
   id:'listings.getListingsItem.2021-08-01',method:'GET',path:ITEM_PATH,
   risk:'read',defaultRatePerSecond:5,defaultBurst:10
 };
-const SEARCH: OperationDescriptor = {
+export const SEARCH: OperationDescriptor = {
   id:'listings.searchListingsItems.2021-08-01',method:'GET',path:'/listings/2021-08-01/items/{sellerId}',
   risk:'read',defaultRatePerSecond:5,defaultBurst:5
 };
-const PATCH: OperationDescriptor = {
+export const PATCH: OperationDescriptor = {
   id:'listings.patchListingsItem.2021-08-01',method:'PATCH',path:ITEM_PATH,
   risk:'reversible-write',defaultRatePerSecond:5,defaultBurst:10
 };
-const PUT: OperationDescriptor = {
+export const PUT: OperationDescriptor = {
   id:'listings.putListingsItem.2021-08-01',method:'PUT',path:ITEM_PATH,
   risk:'high-risk-write',defaultRatePerSecond:5,defaultBurst:10
 };
-const DELETE: OperationDescriptor = {
+export const DELETE: OperationDescriptor = {
   id:'listings.deleteListingsItem.2021-08-01',method:'DELETE',path:ITEM_PATH,
   risk:'high-risk-write',defaultRatePerSecond:5,defaultBurst:5
 };

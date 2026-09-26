@@ -195,10 +195,24 @@ export class SellerConnectionStore {
    * separate logins.
    */
   async findFamilyBySellerId(sellerId: string): Promise<string | undefined> {
+    const matches = await this.findFamiliesBySellerId(sellerId);
+    return matches[0];
+  }
+
+  /**
+   * All session families that hold a seller. Unlike findFamilyBySellerId
+   * this never silently picks a winner: callers (e.g. refresh-token family
+   * recovery in oauth-provider) must only reattach to an unambiguous
+   * single match and mint a fresh family on zero or 2+ matches, so a
+   * seller authorized under two logins can never be refreshed into the
+   * other login's family.
+   */
+  async findFamiliesBySellerId(sellerId: string): Promise<string[]> {
+    const matches: string[] = [];
     for (const [familyId, family] of Object.entries(this.state.families)) {
-      if (family.connections.some(c => c.sellerId === sellerId)) return familyId;
+      if (family.connections.some(c => c.sellerId === sellerId)) matches.push(familyId);
     }
-    return undefined;
+    return matches;
   }
 
   private async load(): Promise<void> {

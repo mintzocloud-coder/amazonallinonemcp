@@ -23,7 +23,7 @@ const op=(
   defaultBurst:5
 });
 
-const OPS={
+export const OPS= {
   rates:op(
     'getRates',
     'POST',

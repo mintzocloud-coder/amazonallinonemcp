@@ -3,7 +3,7 @@ import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 
-const CREATE:OperationDescriptor={
+export const CREATE:OperationDescriptor={
   id:'uploads.createUploadDestinationForResource.2020-11-01',
   method:'POST',
   path:'/uploads/2020-11-01/uploadDestinations/{resource}',

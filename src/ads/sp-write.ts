@@ -17,7 +17,7 @@ function writeOp(
   };
 }
 
-const OPS={
+export const OPS= {
   campaigns:writeOp('updateCampaign.v2','PUT','/v2/sp/campaigns'),
   adGroups:writeOp('updateAdGroup.v2','PUT','/v2/sp/adGroups'),
   keywords:writeOp('updateKeyword.v2','PUT','/v2/sp/keywords'),
@@ -200,7 +200,7 @@ export class SponsoredProductsWriteService {
       name:string;
       targetingType:'MANUAL'|'AUTO';
       state?:'ENABLED'|'PAUSED';
-      dailyBudget?:number;
+      budget:{budgetType:'DAILY';budget:number};
       startDate?:string;
       endDate?:string;
       portfolioId?:string|number;
@@ -208,11 +208,14 @@ export class SponsoredProductsWriteService {
     }
   ) {
     assertExecutionAllowed({risk:'high-risk-write',approved:input.approved});
+    // Official SP v3 POST /sp/campaigns create shape: budget is a required
+    // object {budgetType:'DAILY', budget} (the legacy v2 flat dailyBudget does
+    // not exist on this endpoint).
     const body={
       name:input.name,
       targetingType:input.targetingType,
       state:input.state??'PAUSED',
-      ...(input.dailyBudget!==undefined?{dailyBudget:input.dailyBudget}:{}),
+      budget:input.budget,
       ...(input.startDate!==undefined?{startDate:input.startDate}:{}),
       ...(input.endDate!==undefined?{endDate:input.endDate}:{}),
       ...(input.portfolioId!==undefined?{portfolioId:input.portfolioId}:{})
@@ -233,7 +236,7 @@ export class SponsoredProductsWriteService {
     assertFields(readBack,{
       name:input.name,
       state:input.state??'PAUSED',
-      dailyBudget:input.dailyBudget
+      dailyBudget:input.budget.budget
     },'Sponsored Products campaign (v3)');
     return {result,verified:true,readBack,campaignId:String(campaignId)};
   }

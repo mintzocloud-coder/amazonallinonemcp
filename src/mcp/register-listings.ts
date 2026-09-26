@@ -22,7 +22,7 @@ export function registerListingTools(server:McpServer,runtime:()=>AmazonRuntime)
   },input=>guardToolHandler(async () => await runtime().listings.search(input.marketplaceId,input)));
 
   server.registerTool('patch_listing',{
-    description:'Partially update a listing with one or more JSON patches (add/replace/delete/merge ops on attribute paths). Use this for targeted field changes; use put_listing only to replace the entire listing. Defaults to VALIDATION_PREVIEW dry-run; a real write requires approved=true. Requires marketplaceId, sku, productType, and patches. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Partially update a listing with JSON patches (add/replace/delete/merge ops on attribute paths). Use this for targeted field changes; use put_listing only for a full replacement. Preview mode is read-only and needs no approval; the mutating apply step requires approved=true. Requires marketplaceId, sku, productType, and patches.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),sku:z.string().min(1),productType:z.string().min(1),
       patches:z.array(z.object({
@@ -34,7 +34,7 @@ export function registerListingTools(server:McpServer,runtime:()=>AmazonRuntime)
   },input=>guardToolHandler(async () => await runtime().listings.patch(input.marketplaceId,input.sku,input)));
 
   server.registerTool('put_listing',{
-    description:'Replace a listing\'s full attribute set in one call. Use this only when you want a complete overwrite; use patch_listing for targeted field changes. Defaults to VALIDATION_PREVIEW dry-run; a real write requires approved=true. Requires marketplaceId, sku, productType, and attributes matching the product type schema. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Replace a listing\'s full attribute set in one call. Use this only for a complete overwrite; use patch_listing for targeted field changes. Preview mode is read-only and needs no approval; the mutating apply step requires approved=true. Requires marketplaceId, sku, productType, and attributes matching the product type schema.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),sku:z.string().min(1),productType:z.string().min(1),
       attributes:z.record(z.unknown()),validationPreview:z.boolean().optional(),approved:z.boolean().optional()

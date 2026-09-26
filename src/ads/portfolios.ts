@@ -31,7 +31,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   list:op('list','POST','/portfolios/list'),
   create:op('create','POST','/portfolios','high-risk-write'),
   update:op('update','PUT','/portfolios','high-risk-write'),

@@ -1,4 +1,5 @@
 import type { Job, JobStore } from './job-store.js';
+import { assertExecutionAllowed } from '../core/policy.js';
 import type { DataKioskService } from '../domains/data-kiosk.js';
 import type { ListingsFeedService } from '../domains/feeds.js';
 
@@ -27,15 +28,20 @@ export class AmazonAsyncJobsService {
 
   async startDataKioskQuery(
     marketplaceId:string,
-    query:string
+    query:string,
+    approved=false
   ):Promise<{jobId:string;queryId:string;remote:unknown}> {
+    // Gate FIRST — mirroring ReportsService.start: an unapproved call must be
+    // rejected before any job-store write (or remote side effect) happens.
+    assertExecutionAllowed({risk:'reversible-write',approved});
+
     const job=await this.jobs.create(
       'data-kiosk-query',
       {marketplaceId,query},
       this.sellerId
     );
     try{
-      const remote=await this.dataKiosk.create(marketplaceId,query);
+      const remote=await this.dataKiosk.create(marketplaceId,query,approved);
       const queryId=
         stringField(remote,'queryId') ??
         stringField(asRecord(remote).payload,'queryId');
@@ -99,6 +105,9 @@ export class AmazonAsyncJobsService {
     document:unknown,
     approved=false
   ):Promise<{jobId:string;feedId:string}> {
+    // Gate FIRST — same as startDataKioskQuery above: no approval, no job.
+    assertExecutionAllowed({risk:'reversible-write',approved});
+
     const job=await this.jobs.create(
       'json-listings-feed',
       {marketplaceId},

@@ -20,7 +20,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   listStores:op('list','GET','/v2/stores'),
   storeInsights:op(
     'insights',

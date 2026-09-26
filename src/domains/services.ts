@@ -33,7 +33,7 @@ function bind(path:string,ids:Record<string,string>):string {
   return out;
 }
 
-const OPS={
+export const OPS= {
   getJob:op(
     'getServiceJobByServiceJobId',
     'GET',
@@ -127,7 +127,8 @@ const OPS={
   uploadDestination:op(
     'createServiceDocumentUploadDestination',
     'POST',
-    '/documents'
+    '/documents',
+    'reversible-write'
   )
 } as const;
 
@@ -575,12 +576,13 @@ export class ServicesService {
 
   createDocumentUploadDestination(
     marketplaceId:string,
-    body:unknown
+    body:unknown,
+    approved=false
   ) {
     return this.call(
       OPS.uploadDestination,
       marketplaceId,
-      {body}
+      {body,approved}
     );
   }
 }

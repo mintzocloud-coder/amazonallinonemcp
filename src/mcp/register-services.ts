@@ -221,13 +221,14 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_create_document_upload_destination',{
-    description:'Create an upload destination for a service document and get back where to upload it. This only prepares the target; it does not upload the file itself. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), body.contentType (TIFF/JPG/PNG/JPEG/GIF/PDF), and body.contentLength in bytes. Read-only.',
+    description:'Create an upload destination for a service document and get back where to upload it. This only prepares the target; it does not upload the file itself. Mutating: creates remote state on Amazon (POST /service/v1/documents). Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), body.contentType (TIFF/JPG/PNG/JPEG/GIF/PDF), body.contentLength in bytes, and approved: true. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:servicesUploadDocumentBodySchema
+      body:servicesUploadDocumentBodySchema,
+      approved:z.literal(true)
     }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services create document upload destination' }
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Services create document upload destination' }
   },input=>guardToolHandler(async () => await runtime().services.createDocumentUploadDestination(
-    input.marketplaceId,input.body
+    input.marketplaceId,input.body,input.approved
   )));
 }

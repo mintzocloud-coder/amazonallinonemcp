@@ -73,6 +73,16 @@ describe('External Fulfillment contracts',()=>{
     ));
 
     expect(result.verified).toBe(true);
+    // exact method+path contract for both operations:
+    // POST .../invoice (generateInvoice) then GET .../invoice (retrieveInvoice read-back)
+    expect(request.mock.calls[0][0].method).toBe('POST');
+    expect(request.mock.calls[0][0].path).toBe(
+      '/externalFulfillment/2024-09-11/shipments/SHIP1/invoice'
+    );
+    expect(request.mock.calls[1][0].method).toBe('GET');
+    expect(request.mock.calls[1][0].path).toBe(
+      '/externalFulfillment/2024-09-11/shipments/SHIP1/invoice'
+    );
     expect(request.mock.calls[0][2]).toBeUndefined();
   });
 });

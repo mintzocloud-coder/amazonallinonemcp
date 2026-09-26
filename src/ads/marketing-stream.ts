@@ -32,7 +32,7 @@ function op(
   };
 }
 
-const OPS={
+export const OPS= {
   createSubscription:op(
     'createSubscription',
     'POST',

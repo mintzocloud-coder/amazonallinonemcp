@@ -6,7 +6,7 @@ import {
   validateGenericMessagingBody
 } from './messaging-contracts.js';
 
-const ACTIONS:OperationDescriptor={
+export const ACTIONS:OperationDescriptor={
   id:'messaging.getMessagingActionsForOrder.v1',
   method:'GET',
   path:'/messaging/v1/orders/{amazonOrderId}',
@@ -15,7 +15,7 @@ const ACTIONS:OperationDescriptor={
   defaultBurst:5
 };
 
-const ORDER_ATTRIBUTES:OperationDescriptor={
+export const ORDER_ATTRIBUTES:OperationDescriptor={
   id:'messaging.getMessagingOrderAttributes.v1',
   method:'GET',
   path:'/messaging/v1/orders/{amazonOrderId}/attributes',

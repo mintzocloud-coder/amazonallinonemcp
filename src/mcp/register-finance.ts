@@ -44,10 +44,9 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
   },input=>guardToolHandler(async () => await runtime().sellerWallet.getBalance(input.marketplaceId,input.accountId)));
 
   server.registerTool('seller_wallet_transactions',{
-    description:'List transactions for one Seller Wallet account, filterable by created date range. Use this to FIND transactions; use seller_wallet_transaction only when you already have the transactionId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and accountId; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z; paginate with nextPageToken. Read-only.',
+    description:'List transactions for one Seller Wallet account. Use this to FIND transactions; use seller_wallet_transaction only when you already have the transactionId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and accountId; paginate with nextPageToken. Read-only.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),accountId:z.string().min(1),nextPageToken:z.string().optional(),
-      pageSize:z.number().int().positive().optional(),createdAfter:z.string().optional(),createdBefore:z.string().optional()
+      marketplaceId:z.string().min(1),accountId:z.string().min(1),nextPageToken:z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Seller wallet transactions' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.listTransactions(input.marketplaceId,input)));
@@ -63,13 +62,13 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
   },input=>guardToolHandler(async () => await runtime().reports.list(input.marketplaceId,input)));
 
   server.registerTool('start_report',{
-    description:'Start an asynchronous Reports API job; returns jobId/reportId immediately. Key reportType values: GET_FLAT_FILE_OPEN_LISTINGS_DATA, GET_MERCHANT_LISTINGS_ALL_DATA, GET_FBA_INVENTORY_AGED_DATA, GET_V2_SETTLEMENT_REPORT_DATA_FLAT_FILE, GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL, GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE, GET_EASYSHIP_DOCUMENTS. Use this to create a report; use list_reports to find existing ones and get_report_status to poll. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and reportType; optional dataStartTime/dataEndTime dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Read-only.',
+    description:'Start an asynchronous Reports API job; returns jobId/reportId immediately. Key reportType values: GET_FLAT_FILE_OPEN_LISTINGS_DATA, GET_MERCHANT_LISTINGS_ALL_DATA, GET_FBA_INVENTORY_AGED_DATA, GET_V2_SETTLEMENT_REPORT_DATA_FLAT_FILE, GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL, GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE, GET_EASYSHIP_DOCUMENTS. Use this to create a report; use list_reports to find existing ones and get_report_status to poll. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), reportType, and approved=true; optional dataStartTime/dataEndTime dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Mutating: changes live Amazon data. Confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),reportType:z.string().min(1),dataStartTime:z.string().optional(),
-      dataEndTime:z.string().optional(),reportOptions:z.record(z.string()).optional()
+      dataEndTime:z.string().optional(),reportOptions:z.record(z.string()).optional(),approved:z.literal(true)
     }),
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Start report' }
-  },input=>guardToolHandler(async () => await runtime().reports.start(input.marketplaceId,input)));
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Start report' }
+  },input=>guardToolHandler(async () => await runtime().reports.start(input.marketplaceId,input,input.approved)));
 
   server.registerTool('get_report_status',{
     description:'Get the current processing status (e.g. IN_QUEUE, IN_PROGRESS, DONE) of one report by its reportId. Use start_report or list_reports to obtain the reportId first; use get_report_document once the status is DONE. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and reportId. Read-only.',
@@ -148,28 +147,70 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
   )));
 
   server.registerTool('preview_wallet_transfer',{
-    description:'Preview a Seller Wallet transfer between two wallet accounts, showing fees and the effective amount before moving money. Use this before create_wallet_transaction to verify the transfer details. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), sourceAccountId, destinationAccountId, amount and currencyCode. Read-only.',
+    description:'Preview a Seller Wallet transfer, showing fees and the effective amount before moving money. Use this before create_wallet_transaction to verify the transfer details. Official GET /transferPreview (v2024-03-01) requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), sourceCountryCode, sourceCurrencyCode, destinationCountryCode, destinationCurrencyCode and baseAmount. Read-only.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),sourceAccountId:z.string().min(1),destinationAccountId:z.string().min(1),
-      amount:z.string().min(1),currencyCode:z.string().min(1)
+      marketplaceId:z.string().min(1),sourceCountryCode:z.string().min(1),sourceCurrencyCode:z.string().min(1),
+      destinationCountryCode:z.string().min(1),destinationCurrencyCode:z.string().min(1),
+      baseAmount:z.union([z.string().min(1),z.number()])
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Preview wallet transfer' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.previewTransfer(input.marketplaceId,input)));
 
+  // Official SP-API Seller Wallet v2024-03-01 BankAccount shape
+  // (verified against the official model). Extras pass through.
+  const bankAccountSchema=z.object({
+    accountCountryCode:z.string().min(1),
+    accountCurrency:z.string().min(1),
+    bankAccountNumberTail:z.string().min(1),
+    bankAccountOwnershipType:z.string().min(1),
+    accountHolderName:z.string().optional(),
+    accountId:z.string().optional(),
+    bankAccountHolderStatus:z.string().optional(),
+    bankAccountNumberFormat:z.string().optional(),
+    bankName:z.string().optional(),
+    bankNumberFormat:z.string().optional(),
+    routingNumber:z.string().optional()
+  }).passthrough();
+
   server.registerTool('create_wallet_transaction',{
-    description:'CAUTION: Moves real money between the seller\'s wallet accounts. Create a Seller Wallet transfer from one wallet account to another. Use this only when the user explicitly requests the transfer; use preview_wallet_transfer first to verify fees and amounts. Requires marketplaceId, sourceAccountId, destinationAccountId, amount, currencyCode; optional referenceId and idempotencyKey; approved must be true. Mutating: moves real money. Requires owner approval — confirm with the user before calling.',
+    description:'CAUTION: Moves real money from a Seller Wallet account to a destination bank account (official TransactionInitiationRequest, v2024-03-01). Use this only when the user explicitly requests the transfer; use preview_wallet_transfer first to verify fees and amounts. Requires marketplaceId, sourceAccountId, destinationTransactionInstrument (accountHolderName, bankAccountNumber, bankAccount with bankAccountOwnershipType, accountCountryCode, accountCurrency, bankAccountNumberTail), sourceAmount (currencyCode, currencyAmount), requestTime (ISO 8601), and the required digital-signature headers destAccountDigitalSignature and amountDigitalSignature (official model marks them required); optional destinationAccountId, transactionDescription, customerPaymentReference; approved must be true. Mutating: moves real money. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),sourceAccountId:z.string().min(1),destinationAccountId:z.string().min(1),
-      amount:z.string().min(1),currencyCode:z.string().min(1),referenceId:z.string().optional(),
-      idempotencyKey:z.string().optional(),approved:z.literal(true)
+      marketplaceId:z.string().min(1),sourceAccountId:z.string().min(1),
+      destinationTransactionInstrument:z.object({
+        accountHolderName:z.string().min(1),
+        bankAccountNumber:z.string().min(1),
+        bankAccount:bankAccountSchema
+      }).passthrough(),
+      sourceAmount:z.object({
+        currencyCode:z.string().min(1),
+        currencyAmount:z.union([z.string().min(1),z.number()])
+      }).passthrough(),
+      requestTime:z.string().min(1),
+      destinationAccountId:z.string().optional(),
+      transactionDescription:z.string().optional(),
+      customerPaymentReference:z.string().optional(),
+      transferRateDetails:z.object({
+        baseAmount:z.object({currencyCode:z.string(),currencyAmount:z.union([z.string(),z.number()])}).passthrough(),
+        fxRateDetails:z.object({
+          fxRateId:z.string(),
+          baseRate:z.union([z.string(),z.number()]),
+          effectiveFxRate:z.union([z.string(),z.number()]),
+          rateDirection:z.string()
+        }).passthrough(),
+        transferAmount:z.object({currencyCode:z.string(),currencyAmount:z.union([z.string(),z.number()])}).passthrough(),
+        fees:z.array(z.object({}).passthrough())
+      }).passthrough().optional(),
+      destAccountDigitalSignature:z.string().min(1),
+      amountDigitalSignature:z.string().min(1),
+      approved:z.literal(true)
     }),
     annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create wallet transaction' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.createTransaction(input.marketplaceId,input,input.approved)));
 
   server.registerTool('list_wallet_transfer_schedules',{
-    description:'List recurring Seller Wallet transfer schedules. Use this to FIND schedules; use create_wallet_transfer_schedule to add one and get_wallet_transfer_schedule for details of a known schedule. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in); paginate with nextToken. Read-only.',
+    description:'List recurring Seller Wallet transfer schedules for one wallet account. Use this to FIND schedules; use create_wallet_transfer_schedule to add one and get_wallet_transfer_schedule for details of a known schedule. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and accountId; paginate with nextPageToken. Read-only.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),pageSize:z.number().int().positive().optional(),nextToken:z.string().optional()
+      marketplaceId:z.string().min(1),accountId:z.string().min(1),nextPageToken:z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List wallet transfer schedules' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.listTransferSchedules(input.marketplaceId,input)));
@@ -180,28 +221,82 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get wallet transfer schedule' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.getTransferSchedule(input.marketplaceId,input.transferScheduleId)));
 
+  // Official SP-API Seller Wallet v2024-03-01 TransferScheduleRequest shape
+  // (verified against lineofflight/peddler, generated from the official OpenAPI spec).
+  const transferScheduleRequestSchema=z.object({
+    sourceAccountId:z.string().min(1),
+    sourceCurrencyCode:z.string().min(1),
+    destinationAccountId:z.string().min(1),
+    destinationTransactionInstrument:z.object({
+      accountHolderName:z.string().min(1),
+      bankAccountNumber:z.string().min(1),
+      bankAccount:bankAccountSchema
+    }).passthrough(),
+    paymentPreference:z.object({
+      paymentPreferencePaymentType:z.enum(['AMOUNT','PERCENTAGE']),
+      value:z.number()
+    }).passthrough(),
+    transactionType:z.string().min(1),
+    transferScheduleInformation:z.object({
+      scheduleType:z.string().optional(),
+      scheduleStartDate:z.string().optional(),
+      scheduleEndDate:z.string().optional(),
+      scheduleExpression:z.object({
+        scheduleExpressionType:z.string().min(1),
+        recurringFrequency:z.string().optional()
+      }).passthrough().optional()
+    }).passthrough(),
+    destAccountDigitalSignature:z.string().min(1),
+    amountDigitalSignature:z.string().min(1)
+  });
+
   server.registerTool('create_wallet_transfer_schedule',{
-    description:'Create a recurring Seller Wallet transfer schedule between two wallet accounts. Use this for automated recurring transfers; use preview_wallet_transfer to check a one-off transfer and update_wallet_transfer_schedule to change this schedule later. Requires marketplaceId, sourceAccountId, destinationAccountId, amount, currencyCode, frequency; optional startDate, endDate, referenceId, idempotencyKey; approved must be true. Mutating: schedules real money movement. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({
-      marketplaceId:z.string().min(1),sourceAccountId:z.string().min(1),destinationAccountId:z.string().min(1),
-      amount:z.string().min(1),currencyCode:z.string().min(1),frequency:z.string().min(1),
-      startDate:z.string().optional(),endDate:z.string().optional(),referenceId:z.string().optional(),
-      idempotencyKey:z.string().optional(),approved:z.literal(true)
+    description:'Create a recurring Seller Wallet transfer schedule from a wallet account to a destination bank account. Use for automated repeat transfers; preview one-offs with preview_wallet_transfer. Requires marketplaceId, sourceAccountId, sourceCurrencyCode, destinationAccountId, destinationTransactionInstrument (accountHolderName, bankAccountNumber, bankAccount), paymentPreference (AMOUNT or PERCENTAGE with value), transactionType, transferScheduleInformation, and the required digital-signature headers destAccountDigitalSignature and amountDigitalSignature; approved=true. Mutating: changes live Amazon data. Confirm with the user before calling.',
+    inputSchema:transferScheduleRequestSchema.extend({
+      marketplaceId:z.string().min(1),approved:z.literal(true)
     }),
     annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create wallet transfer schedule' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.createTransferSchedule(input.marketplaceId,input,input.approved)));
 
+  // Official SP-API Seller Wallet v2024-03-01 TransferSchedule body used by the
+  // updateTransferSchedule operation (PUT on the transferSchedules collection
+  // path). Required by the official model: transferScheduleId, transactionType,
+  // transactionDestinationAccount, transferScheduleStatus,
+  // transferScheduleInformation, transferScheduleFailures (defaulted to []).
+  const transferScheduleUpdateSchema=z.object({
+    transferScheduleId:z.string().min(1),
+    transactionType:z.string().min(1),
+    transactionDestinationAccount:z.object({
+      destinationAccountId:z.string().min(1).optional(),
+      destinationTransactionInstrument:z.object({
+        accountHolderName:z.string().min(1),
+        bankAccountNumber:z.string().min(1),
+        bankAccount:bankAccountSchema
+      }).passthrough().optional()
+    }).passthrough(),
+    transferScheduleStatus:z.string().min(1),
+    transferScheduleInformation:z.object({
+      scheduleType:z.string().optional(),
+      scheduleStartDate:z.string().optional(),
+      scheduleEndDate:z.string().optional(),
+      scheduleExpression:z.object({
+        scheduleExpressionType:z.string().min(1),
+        recurringFrequency:z.string().optional()
+      }).passthrough().optional()
+    }).passthrough(),
+    transferScheduleFailures:z.array(z.object({}).passthrough()).optional(),
+    destAccountDigitalSignature:z.string().min(1),
+    amountDigitalSignature:z.string().min(1)
+  });
+
   server.registerTool('update_wallet_transfer_schedule',{
-    description:'Update a Seller Wallet transfer schedule (amount, frequency, dates, status). Use this to change an existing schedule; use delete_wallet_transfer_schedule to stop one entirely. Requires marketplaceId and transferScheduleId; optional amount with currencyCode, frequency, startDate, endDate, status; approved must be true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({
-      marketplaceId:z.string().min(1),transferScheduleId:z.string().min(1),
-      amount:z.string().optional(),currencyCode:z.string().optional(),frequency:z.string().optional(),
-      startDate:z.string().optional(),endDate:z.string().optional(),status:z.string().optional(),
-      approved:z.literal(true)
+    description:'Update a Seller Wallet transfer schedule. The official API takes PUT on the transferSchedules collection path with the schedule described by the official TransferSchedule body: requires transferScheduleId, transactionType, transactionDestinationAccount (destinationAccountId and/or destinationTransactionInstrument), transferScheduleStatus, transferScheduleInformation; transferScheduleFailures defaults to []. Use list_wallet_transfer_schedules to find schedules first. Requires marketplaceId and the digital-signature headers destAccountDigitalSignature and amountDigitalSignature; approved=true. Mutating: changes live Amazon data. Confirm with the user before calling.',
+    inputSchema:transferScheduleUpdateSchema.extend({
+      marketplaceId:z.string().min(1),approved:z.literal(true)
     }),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update wallet transfer schedule' }
   },input=>guardToolHandler(async () => await runtime().sellerWallet.updateTransferSchedule(
-    input.marketplaceId,input.transferScheduleId,input,input.approved
+    input.marketplaceId,input,input.approved
   )));
 
   server.registerTool('delete_wallet_transfer_schedule',{
@@ -236,10 +331,9 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
   },input=>guardToolHandler(async () => await runtime().transfers.listExpectedPayouts(input.marketplaceId,input)));
 
   server.registerTool('initiate_payout',{
-    description:'CAUTION: Moves real money to the seller\'s bank account. Trigger an on-demand payout from the seller\'s Amazon balance to their registered bank account. Use this only when the user explicitly requests an immediate payout; use list_expected_payouts to see upcoming automatic payouts instead. Requires marketplaceId; optional idempotencyKey; approved must be true. Mutating: moves real money. Requires owner approval — confirm with the user before calling.',
+    description:'CAUTION: Moves real money to the seller\'s bank account. Trigger an on-demand payout from the seller\'s Amazon balance to their registered bank account (official InitiatePayoutRequest, transfers v2024-06-01). Use this only when the user explicitly requests an immediate payout; use list_expected_payouts to see upcoming automatic payouts instead. Requires marketplaceId and accountType; approved must be true. Mutating: moves real money. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),idempotencyKey:z.string().optional(),
-      amount:z.object({amount:z.string().optional(),currencyCode:z.string().optional()}).optional(),
+      marketplaceId:z.string().min(1),accountType:z.string().min(1),
       approved:z.literal(true)
     }),
     annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Initiate payout' }

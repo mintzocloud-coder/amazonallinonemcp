@@ -82,7 +82,7 @@ function budgetOp(
   };
 }
 
-const OPS={
+export const OPS= {
   createBudgetRules:budgetOp(
     'createBudgetRules','POST','/sp/budgetRules'
   ),

@@ -86,8 +86,10 @@ Implemented:
 - Sponsored Brands keyword/product/product-category/theme target creation
 - One-time owner approvals, mutation idempotency and exact-ID read-back
   verification for Sponsored Brands writes
-- Official Amazon Ads MCP eligibility tools
-- Official Amazon Ads MCP unified reporting create/retrieve workflows
+- Official Amazon Ads MCP client with verified transport (regional endpoints,
+  standard JSON-RPC `tools/call`); tool registrations DISABLED pending
+  verification of the exact server-side tool names (open beta, volatile
+  surface) — see src/mcp/register-ads.ts
 - Sponsored Display v3 verified current-contract subset:
   campaign list/create, ad-group list/create, product-ad reads, target reads,
   manual audience-target creation and SD audience-taxonomy reads

@@ -4,12 +4,12 @@ import { assertExecutionAllowed } from '../core/policy.js';
 import { verificationEvidence } from '../core/verification.js';
 
 const BASE='/feeds/2021-06-30';
-const CREATE_DOC:OperationDescriptor={id:'feeds.createFeedDocument',method:'POST',path:`${BASE}/documents`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
-const CREATE_FEED:OperationDescriptor={id:'feeds.createFeed',method:'POST',path:`${BASE}/feeds`,risk:'high-risk-write',defaultRatePerSecond:0.0222,defaultBurst:10};
-const LIST:OperationDescriptor={id:'feeds.getFeeds',method:'GET',path:`${BASE}/feeds`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
-const GET:OperationDescriptor={id:'feeds.getFeed',method:'GET',path:`${BASE}/feeds/{feedId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
-const CANCEL:OperationDescriptor={id:'feeds.cancelFeed',method:'DELETE',path:`${BASE}/feeds/{feedId}`,risk:'reversible-write',defaultRatePerSecond:2,defaultBurst:15};
-const DOC:OperationDescriptor={id:'feeds.getFeedDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
+export const CREATE_DOC:OperationDescriptor={id:'feeds.createFeedDocument',method:'POST',path:`${BASE}/documents`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const CREATE_FEED:OperationDescriptor={id:'feeds.createFeed',method:'POST',path:`${BASE}/feeds`,risk:'high-risk-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const LIST:OperationDescriptor={id:'feeds.getFeeds',method:'GET',path:`${BASE}/feeds`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const GET:OperationDescriptor={id:'feeds.getFeed',method:'GET',path:`${BASE}/feeds/{feedId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
+export const CANCEL:OperationDescriptor={id:'feeds.cancelFeed',method:'DELETE',path:`${BASE}/feeds/{feedId}`,risk:'reversible-write',defaultRatePerSecond:2,defaultBurst:15};
+export const DOC:OperationDescriptor={id:'feeds.getFeedDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
 
 export class ListingsFeedService {
   constructor(private readonly client:AmazonClient) {}

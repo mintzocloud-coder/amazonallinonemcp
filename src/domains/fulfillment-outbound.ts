@@ -7,17 +7,22 @@ const op=(id:string,method:OperationDescriptor['method'],path:string,risk:Operat
   id:`fulfillmentOutbound.${id}.${version}`,method,path,risk,defaultRatePerSecond:2,defaultBurst:30
 });
 // v2026-07-04 operations (official migration guide: https://developer-docs.amazon/sp-api/docs/fulfillment-outbound-migration-guide)
-const PREVIEW=op('getOrderPreview','POST','/fulfillment/outbound/2026-07-04/previews');
-const OFFERS=op('getOffers','POST','/fulfillment/outbound/2026-07-04/offers');
-const LIST=op('listOrders','GET','/fulfillment/outbound/2026-07-04/orders');
-const CREATE=op('createOrder','POST','/fulfillment/outbound/2026-07-04/orders','high-risk-write');
-const GET=op('getOrder','GET','/fulfillment/outbound/2026-07-04/orders/{orderId}');
-const UPDATE=op('updateOrder','PUT','/fulfillment/outbound/2026-07-04/orders/{orderId}','high-risk-write');
-const CANCEL=op('cancelOrder','PUT','/fulfillment/outbound/2026-07-04/orders/{orderId}/cancel','high-risk-write');
+// POST but side-effect-free: getOrderPreview only computes a fee/shipment
+// preview ("shows fees and promised speeds to shopper") — no order is created
+// or held; createOrder is the separately-gated mutating step.
+export const PREVIEW=op('getOrderPreview','POST','/fulfillment/outbound/2026-07-04/previews');
+// POST but side-effect-free: getOffers only computes delivery options with
+// estimated dates from the given criteria; nothing is booked or persisted.
+export const OFFERS=op('getOffers','POST','/fulfillment/outbound/2026-07-04/offers');
+export const LIST=op('listOrders','GET','/fulfillment/outbound/2026-07-04/orders');
+export const CREATE=op('createOrder','POST','/fulfillment/outbound/2026-07-04/orders','high-risk-write');
+export const GET=op('getOrder','GET','/fulfillment/outbound/2026-07-04/orders/{orderId}');
+export const UPDATE=op('updateOrder','PUT','/fulfillment/outbound/2026-07-04/orders/{orderId}','high-risk-write');
+export const CANCEL=op('cancelOrder','PUT','/fulfillment/outbound/2026-07-04/orders/{orderId}/cancel','high-risk-write');
 // Superseded by the standalone Shipment Tracking API v2026-01-30 (getShipmentTracking)
-const TRACK=op('getShipmentTracking','GET','/tracking/2026-01-30/shipments/track','read','2026-01-30');
+export const TRACK=op('getShipmentTracking','GET','/tracking/2026-01-30/shipments/track','read','2026-01-30');
 // Deprecated in v2026-07-04 with no replacement; stays on the legacy version
-const RETURN=op('createFulfillmentReturn','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}/return','high-risk-write','2020-07-01');
+export const RETURN=op('createFulfillmentReturn','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}/return','high-risk-write','2020-07-01');
 
 function asRecord(value:unknown):Record<string,unknown> {
   return value&&typeof value==='object'&&!Array.isArray(value)

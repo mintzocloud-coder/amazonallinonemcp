@@ -3,10 +3,10 @@ import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 
 const BASE='/finances/transfers/2024-06-01';
-const LIST_PAYOUTS:OperationDescriptor={id:'transfers.listPayouts',method:'GET',path:`${BASE}/payouts`,risk:'read',defaultRatePerSecond:0.5,defaultBurst:30};
-const PAYMENT_METHODS:OperationDescriptor={id:'transfers.getPayoutPaymentMethods',method:'GET',path:`${BASE}/paymentMethods`,risk:'read',defaultRatePerSecond:0.5,defaultBurst:30};
-const LIST_EXPECTED:OperationDescriptor={id:'transfers.listExpectedPayouts',method:'GET',path:`${BASE}/payouts/expected`,risk:'read',defaultRatePerSecond:0.5,defaultBurst:30};
-const INITIATE:OperationDescriptor={id:'transfers.initiatePayout',method:'POST',path:`${BASE}/payouts`,risk:'high-risk-write',defaultRatePerSecond:0.5,defaultBurst:30};
+export const LIST_PAYOUTS:OperationDescriptor={id:'transfers.listPayouts',method:'GET',path:`${BASE}/payouts`,risk:'read',defaultRatePerSecond:0.5,defaultBurst:30};
+export const PAYMENT_METHODS:OperationDescriptor={id:'transfers.getPayoutPaymentMethods',method:'GET',path:`${BASE}/paymentMethods`,risk:'read',defaultRatePerSecond:0.5,defaultBurst:30};
+export const LIST_EXPECTED:OperationDescriptor={id:'transfers.listExpectedPayouts',method:'GET',path:`${BASE}/payouts/expected`,risk:'read',defaultRatePerSecond:0.5,defaultBurst:30};
+export const INITIATE:OperationDescriptor={id:'transfers.initiatePayout',method:'POST',path:`${BASE}/payouts`,risk:'high-risk-write',defaultRatePerSecond:0.5,defaultBurst:30};
 
 export class TransfersService {
   constructor(private readonly client:AmazonClient) {}
@@ -36,15 +36,14 @@ export class TransfersService {
   }
 
   async initiatePayout(marketplaceId:string,input:{
-    marketplaceId?:string;
-    idempotencyKey?:string;
-    amount?:{amount?:string;currencyCode?:string};
+    accountType:string;
   },approved=false) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
+    // Official InitiatePayoutRequest (transfers_2024-06-01): required fields are
+    // marketplaceId and accountType; no amount/idempotencyKey in the schema.
     return this.client.request(INITIATE,marketplaceId,{body:{
-      marketplaceId:input.marketplaceId??marketplaceId,
-      idempotencyKey:input.idempotencyKey,
-      amount:input.amount
+      marketplaceId,
+      accountType:input.accountType
     }});
   }
 }

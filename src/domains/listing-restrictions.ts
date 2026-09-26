@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const GET: OperationDescriptor = {
+export const GET: OperationDescriptor = {
   id:'listings.getListingsRestrictions.2021-08-01', method:'GET', path:'/listings/2021-08-01/restrictions',
   risk:'read', defaultRatePerSecond:5, defaultBurst:10
 };

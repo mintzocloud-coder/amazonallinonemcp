@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const SEARCH: OperationDescriptor = {
+export const SEARCH: OperationDescriptor = {
   id: 'orders.searchOrders.v2026-01-01',
   method: 'GET',
   path: '/orders/2026-01-01/orders',
@@ -10,7 +10,7 @@ const SEARCH: OperationDescriptor = {
   defaultBurst: 20
 };
 
-const GET: OperationDescriptor = {
+export const GET: OperationDescriptor = {
   id: 'orders.getOrder.v2026-01-01',
   method: 'GET',
   path: '/orders/2026-01-01/orders/{orderId}',

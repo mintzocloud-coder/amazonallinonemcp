@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const HEADERS:OperationDescriptor={
+export const HEADERS:OperationDescriptor={
   id:'invoices.getInvoiceHeaders.2026-06-25',
   method:'GET',
   path:'/finances/invoices/2026-06-25/invoices',
@@ -9,7 +9,7 @@ const HEADERS:OperationDescriptor={
   defaultRatePerSecond:1,
   defaultBurst:1
 };
-const GET:OperationDescriptor={
+export const GET:OperationDescriptor={
   id:'invoices.getInvoice.2026-06-25',
   method:'GET',
   path:'/finances/invoices/2026-06-25/invoices/{invoiceIdentifier}',

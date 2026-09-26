@@ -252,6 +252,19 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
       res.status(400).json({error:'toolName_and_sellerId_required'});
       return;
     }
+    // Narrowest-scope default: per verifyAndConsume (approval.ts), a grant
+    // issued with NO scopeId passes the scope check against ANY requested
+    // scopeId (payload.scopeId falsy -> no mismatch), which would authorize
+    // every marketplace/profile of this seller with a single token. This
+    // admin surface therefore never issues scope-less grants: an explicit
+    // scopeId is required (marketplaceId is accepted as its alias for
+    // marketplace-bound tools). There is no request context to fall back to
+    // here, so rejecting is the only safe default — the caller must name
+    // the concrete resource the approval is for.
+    if(!scopeId){
+      res.status(400).json({error:'scopeId_or_marketplaceId_required'});
+      return;
+    }
     const issued=approvalAuthority.issue({toolName,sellerId,scopeId,expiresInSeconds});
     res.json({
       approvalToken:issued.token,

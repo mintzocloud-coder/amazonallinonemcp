@@ -78,8 +78,9 @@ Remaining:
 
 - [x] Ads OAuth and regional profiles
 - [x] Sponsored Products read/write core
-- [x] Official Amazon Ads MCP eligibility
-- [x] Official Amazon Ads MCP reporting
+- [x] Official Amazon Ads MCP client transport fixed (round 4); tool
+      registrations disabled until server-side tool names are verified
+      against the official tool catalog
 - [x] CI guard against legacy Sponsored Brands /v2/hs endpoints
 - [x] Add current Sponsored Brands management from Amazon's official Unified
       Ads API specification, including query/create/update/delete for

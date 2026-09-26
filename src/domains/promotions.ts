@@ -8,9 +8,9 @@ import type { OperationDescriptor } from '../core/types.js';
 const op=(id:string,method:OperationDescriptor['method'],path:string,risk:OperationDescriptor['risk']='read'):OperationDescriptor=>({
   id:`promotions.${id}.2025-12-01`,method,path,risk,defaultRatePerSecond:2,defaultBurst:30
 });
-const SEARCH=op('searchPromotions','GET','/promotions/2025-12-01/promotions');
-const GET=op('getPromotion','GET','/promotions/2025-12-01/promotions/{promotionId}');
-const GET_SELECTION=op('getSelection','GET','/promotions/2025-12-01/promotions/{promotionId}/selections/{selectionId}');
+export const SEARCH=op('searchPromotions','GET','/promotions/2025-12-01/promotions');
+export const GET=op('getPromotion','GET','/promotions/2025-12-01/promotions/{promotionId}');
+export const GET_SELECTION=op('getSelection','GET','/promotions/2025-12-01/promotions/{promotionId}/selections/{selectionId}');
 
 export type PromotionStatus=
   'PROCESSING'|'UPCOMING'|'RUNNING'|'EXPIRED'|'FAILED'|'CANCELLING'|'CANCELLED';

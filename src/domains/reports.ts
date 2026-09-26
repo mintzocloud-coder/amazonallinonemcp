@@ -5,15 +5,15 @@ import { assertExecutionAllowed } from '../core/policy.js';
 import { verificationEvidence } from '../core/verification.js';
 
 const BASE='/reports/2021-06-30';
-const CREATE:OperationDescriptor={id:'reports.createReport',method:'POST',path:`${BASE}/reports`,risk:'reversible-write',defaultRatePerSecond:0.0167,defaultBurst:15};
-const LIST:OperationDescriptor={id:'reports.getReports',method:'GET',path:`${BASE}/reports`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
-const GET:OperationDescriptor={id:'reports.getReport',method:'GET',path:`${BASE}/reports/{reportId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
-const CANCEL:OperationDescriptor={id:'reports.cancelReport',method:'DELETE',path:`${BASE}/reports/{reportId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
-const DOC:OperationDescriptor={id:'reports.getReportDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
-const SCHEDULES:OperationDescriptor={id:'reports.getReportSchedules',method:'GET',path:`${BASE}/schedules`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
-const CREATE_SCHEDULE:OperationDescriptor={id:'reports.createReportSchedule',method:'POST',path:`${BASE}/schedules`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
-const GET_SCHEDULE:OperationDescriptor={id:'reports.getReportSchedule',method:'GET',path:`${BASE}/schedules/{reportScheduleId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
-const CANCEL_SCHEDULE:OperationDescriptor={id:'reports.cancelReportSchedule',method:'DELETE',path:`${BASE}/schedules/{reportScheduleId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const CREATE:OperationDescriptor={id:'reports.createReport',method:'POST',path:`${BASE}/reports`,risk:'reversible-write',defaultRatePerSecond:0.0167,defaultBurst:15};
+export const LIST:OperationDescriptor={id:'reports.getReports',method:'GET',path:`${BASE}/reports`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const GET:OperationDescriptor={id:'reports.getReport',method:'GET',path:`${BASE}/reports/{reportId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
+export const CANCEL:OperationDescriptor={id:'reports.cancelReport',method:'DELETE',path:`${BASE}/reports/{reportId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const DOC:OperationDescriptor={id:'reports.getReportDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
+export const SCHEDULES:OperationDescriptor={id:'reports.getReportSchedules',method:'GET',path:`${BASE}/schedules`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const CREATE_SCHEDULE:OperationDescriptor={id:'reports.createReportSchedule',method:'POST',path:`${BASE}/schedules`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const GET_SCHEDULE:OperationDescriptor={id:'reports.getReportSchedule',method:'GET',path:`${BASE}/schedules/{reportScheduleId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+export const CANCEL_SCHEDULE:OperationDescriptor={id:'reports.cancelReportSchedule',method:'DELETE',path:`${BASE}/schedules/{reportScheduleId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
 
 export class ReportsService {
   constructor(private readonly client:AmazonClient,private readonly jobs:JobStore,private readonly sellerId:string) {}
@@ -35,7 +35,12 @@ export class ReportsService {
 
   async start(marketplaceId:string,input:{
     reportType:string;dataStartTime?:string;dataEndTime?:string;reportOptions?:Record<string,string>;
-  }) {
+  },approved=false) {
+    assertExecutionAllowed({
+      risk:'reversible-write',
+      approved
+    });
+
     const job=await this.jobs.create('amazon-report',input,this.sellerId);
     try{
       const created=await this.client.request<{reportId:string}>(CREATE,marketplaceId,{body:{

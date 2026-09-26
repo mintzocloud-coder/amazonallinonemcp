@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const PREVIEW:OperationDescriptor={
+export const PREVIEW:OperationDescriptor={
   id:'fbaInboundEligibility.getItemEligibilityPreview.v1',
   method:'GET',
   path:'/fba/inbound/v1/eligibility/itemPreview',

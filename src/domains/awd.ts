@@ -39,7 +39,7 @@ function bind(path:string,ids:Record<string,string>):string {
   return out;
 }
 
-const OPS={
+export const OPS= {
   createInbound:op(
     'createInbound','POST','/inboundOrders','high-risk-write'
   ),
@@ -75,6 +75,10 @@ const OPS={
     '/inboundShipments/{shipmentId}/transport',
     'high-risk-write'
   ),
+  // POST but side-effect-free: checkInboundEligibility only determines whether
+  // the given packages are eligible for an AWD inbound order (with error
+  // details for ineligible ones) — verified in the AWD 2024-05-09 API
+  // reference. No order or shipment is created or modified.
   checkEligibility:op(
     'checkInboundEligibility','POST','/inboundEligibility'
   ),

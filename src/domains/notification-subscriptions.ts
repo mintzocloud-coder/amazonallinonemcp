@@ -6,7 +6,7 @@ import {
   verificationEvidence
 } from '../core/verification.js';
 
-const CREATE:OperationDescriptor={
+export const CREATE:OperationDescriptor={
   id:'notifications.createSubscription',
   method:'POST',
   path:'/notifications/v1/subscriptions/{notificationType}',
@@ -15,7 +15,7 @@ const CREATE:OperationDescriptor={
   defaultBurst:5
 };
 
-const GET:OperationDescriptor={
+export const GET:OperationDescriptor={
   id:'notifications.getSubscription',
   method:'GET',
   path:'/notifications/v1/subscriptions/{notificationType}',
@@ -24,7 +24,7 @@ const GET:OperationDescriptor={
   defaultBurst:5
 };
 
-const LIST:OperationDescriptor={
+export const LIST:OperationDescriptor={
   id:'notifications.getSubscriptions',
   method:'GET',
   path:'/notifications/v1/subscriptions',
@@ -33,7 +33,7 @@ const LIST:OperationDescriptor={
   defaultBurst:5
 };
 
-const DELETE:OperationDescriptor={
+export const DELETE:OperationDescriptor={
   id:'notifications.deleteSubscription',
   method:'DELETE',
   path:'/notifications/v1/subscriptions/{notificationType}/{subscriptionId}',
@@ -42,7 +42,7 @@ const DELETE:OperationDescriptor={
   defaultBurst:5
 };
 
-const GET_BY_ID:OperationDescriptor={
+export const GET_BY_ID:OperationDescriptor={
   id:'notifications.getSubscriptionById',
   method:'GET',
   path:'/notifications/v1/subscriptions/{notificationType}/{subscriptionId}',
@@ -51,7 +51,7 @@ const GET_BY_ID:OperationDescriptor={
   defaultBurst:5
 };
 
-const TEST:OperationDescriptor={
+export const TEST:OperationDescriptor={
   id:'notifications.testNotification',
   method:'POST',
   path:'/notifications/v1/subscriptions/{notificationType}/testNotification',

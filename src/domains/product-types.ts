@@ -1,11 +1,11 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const SEARCH: OperationDescriptor = {
+export const SEARCH: OperationDescriptor = {
   id:'definitions.searchDefinitionsProductTypes', method:'GET', path:'/definitions/2020-09-01/productTypes',
   risk:'read', defaultRatePerSecond:5, defaultBurst:10
 };
-const GET: OperationDescriptor = {
+export const GET: OperationDescriptor = {
   id:'definitions.getDefinitionsProductType', method:'GET', path:'/definitions/2020-09-01/productTypes/{productType}',
   risk:'read', defaultRatePerSecond:5, defaultBurst:10
 };

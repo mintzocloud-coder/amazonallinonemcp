@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const SKU:OperationDescriptor={
+export const SKU:OperationDescriptor={
   id:'fees.getMyFeesEstimateForSKU.v0',
   method:'POST',
   path:'/products/fees/v0/listings/{sku}/feesEstimate',
@@ -9,7 +9,7 @@ const SKU:OperationDescriptor={
   defaultRatePerSecond:1,
   defaultBurst:2
 };
-const ASIN:OperationDescriptor={
+export const ASIN:OperationDescriptor={
   id:'fees.getMyFeesEstimateForASIN.v0',
   method:'POST',
   path:'/products/fees/v0/items/{asin}/feesEstimate',
@@ -17,7 +17,7 @@ const ASIN:OperationDescriptor={
   defaultRatePerSecond:1,
   defaultBurst:2
 };
-const BATCH:OperationDescriptor={
+export const BATCH:OperationDescriptor={
   id:'fees.getMyFeesEstimate.v0',
   method:'POST',
   path:'/products/fees/v0/feesEstimate',

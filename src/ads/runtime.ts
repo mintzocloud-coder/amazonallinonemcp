@@ -1,5 +1,6 @@
 import { FileAuditStore } from '../core/audit.js';
 import { FileIdempotencyStore } from '../core/idempotency.js';
+import { sellerScopedPath } from '../core/seller-scope.js';
 import { AdsClient } from './client.js';
 import { requireAdsSession, type AdsSession } from './context.js';
 import { AdsTokenManager } from './token-manager.js';
@@ -8,7 +9,6 @@ import { SponsoredProductsWriteService } from './sp-write.js';
 import { SponsoredProductsNegativesService } from './sp-negatives.js';
 import { SponsoredProductsGuidanceService } from './sp-guidance.js';
 import { SponsoredProductsBudgetRulesService } from './sp-budget-rules.js';
-import { AdsOfficialMcpClient } from './official-mcp.js';
 import { SponsoredBrandsUnifiedService } from './sb-unified.js';
 import { SponsoredDisplayV3Service } from './sd-v3.js';
 import { getDistributedState } from '../distributed/state.js';
@@ -42,13 +42,23 @@ export function createAdsRuntimeForSession(
   });
 
   const distributed=getDistributedState();
+  // Same seller-scoped namespacing as src/runtime.ts: one seller's audit and
+  // idempotency records must never share a file with another seller's.
   const audit = distributed?.auditStore ?? new FileAuditStore(
-    process.env.AUDIT_LOG_PATH || '.data/audit.jsonl'
+    sellerScopedPath(
+      process.env.AUDIT_LOG_PATH,
+      'audit.jsonl',
+      session.sellerId
+    )
   );
 
   const idempotency = {
     store: distributed?.idempotencyStore ?? new FileIdempotencyStore(
-      process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
+      sellerScopedPath(
+        process.env.IDEMPOTENCY_LOG_PATH,
+        'idempotency.jsonl',
+        session.sellerId
+      )
     ),
     sellerId: session.sellerId,
     windowMs: Math.max(
@@ -76,12 +86,7 @@ export function createAdsRuntimeForSession(
     spGuidance: new SponsoredProductsGuidanceService(client),
     spBudgetRules: new SponsoredProductsBudgetRulesService(client),
     sponsoredBrands: new SponsoredBrandsUnifiedService(client),
-    sponsoredDisplay: new SponsoredDisplayV3Service(client),
-    officialMcp: new AdsOfficialMcpClient(
-      tokenManager,
-      app.clientId,
-      session.profiles
-    )
+    sponsoredDisplay: new SponsoredDisplayV3Service(client)
   };
 }
 

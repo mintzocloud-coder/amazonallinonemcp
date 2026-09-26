@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const LIST: OperationDescriptor = {
+export const LIST: OperationDescriptor = {
   id: 'finances.listTransactions.v2024-06-19',
   method: 'GET',
   path: '/finances/2024-06-19/transactions',
@@ -10,7 +10,7 @@ const LIST: OperationDescriptor = {
   defaultBurst: 30
 };
 
-const BALANCES: OperationDescriptor = {
+export const BALANCES: OperationDescriptor = {
   id: 'finances.listBalances.v2024-06-19',
   method: 'GET',
   path: '/finances/2024-06-19/balances',
@@ -19,7 +19,7 @@ const BALANCES: OperationDescriptor = {
   defaultBurst: 30
 };
 
-const SUMMARY: OperationDescriptor = {
+export const SUMMARY: OperationDescriptor = {
   id: 'finances.getSummary.v2024-06-19',
   method: 'GET',
   path: '/finances/2024-06-19/summary',

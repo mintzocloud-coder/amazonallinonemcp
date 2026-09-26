@@ -80,7 +80,9 @@ describe('MessagingAttachmentService',()=>{
     const uploads={createAndUpload:vi.fn()};
     const service=new MessagingAttachmentService(messaging as any,uploads as any);
 
-    await expect(service.send(
+    // Approval is granted so the test reaches the advertised-action check;
+    // without approval the gate fires first (see next test).
+    await expect(withApprovalGrant(grant(),()=>service.send(
       'ATVPDKIKX0DER',
       'ORDER-1',
       'warranty',
@@ -91,13 +93,13 @@ describe('MessagingAttachmentService',()=>{
         contentType:'application/pdf'
       }],
       true
-    )).rejects.toThrow(/did not advertise/);
+    ))).rejects.toThrow(/did not advertise/);
 
     expect(uploads.createAndUpload).not.toHaveBeenCalled();
     expect(messaging.sendAttachmentAction).not.toHaveBeenCalled();
   });
 
-  it('requires runtime approval before the final message send',async()=>{
+  it('touches nothing on Amazon before runtime approval',async()=>{
     const messaging={
       getActionsForOrder:vi.fn().mockResolvedValue({
         href:'/messaging/v1/orders/ORDER-1/messages/invoice?marketplaceIds=ATVPDKIKX0DER'
@@ -111,6 +113,8 @@ describe('MessagingAttachmentService',()=>{
     };
     const service=new MessagingAttachmentService(messaging as any,uploads as any);
 
+    // No approval grant: the gate must fire before action discovery, file
+    // uploads, and the final send — zero Amazon touches.
     await expect(service.send(
       'ATVPDKIKX0DER',
       'ORDER-1',
@@ -124,6 +128,8 @@ describe('MessagingAttachmentService',()=>{
       true
     )).rejects.toThrow(/Runtime owner approval required/);
 
+    expect(messaging.getActionsForOrder).not.toHaveBeenCalled();
+    expect(uploads.createAndUpload).not.toHaveBeenCalled();
     expect(messaging.sendAttachmentAction).not.toHaveBeenCalled();
   });
 });

@@ -23,7 +23,7 @@ const op=(
 const INVOICE_PATH=
   '/externalFulfillment/2024-09-11/shipments/{shipmentId}/invoice';
 
-const OPS={
+export const OPS= {
   shipments:op(
     'getShipments.2024-09-11',
     'GET',

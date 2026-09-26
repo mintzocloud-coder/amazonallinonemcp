@@ -37,7 +37,7 @@ function bind(path:string,values:Record<string,string>):string {
   return result;
 }
 
-const OPS={
+export const OPS= {
   list:operation('listInboundPlans','GET','/inboundPlans'),
   get:operation('getInboundPlan','GET','/inboundPlans/{planId}'),
   create:operation('createInboundPlan','POST','/inboundPlans','high-risk-write'),
@@ -47,13 +47,28 @@ const OPS={
   items:operation('listInboundPlanItems','GET','/inboundPlans/{planId}/items'),
   packingInfo:operation('setPackingInformation','POST','/inboundPlans/{planId}/packingInformation','reversible-write'),
   packingOptions:operation('listPackingOptions','GET','/inboundPlans/{planId}/packingOptions'),
+  // POST but side-effect-free: Amazon only computes candidate packing options;
+  // nothing is persisted until the separately-gated confirmPackingOption call
+  // (verified in the Fulfillment Inbound v2024-03-20 API reference).
   generatePacking:operation('generatePackingOptions','POST','/inboundPlans/{planId}/packingOptions'),
   confirmPacking:operation('confirmPackingOption','POST','/inboundPlans/{planId}/packingOptions/{optionId}/confirmation','high-risk-write'),
   packingBoxes:operation('listPackingGroupBoxes','GET','/inboundPlans/{planId}/packingGroups/{groupId}/boxes'),
   placementOptions:operation('listPlacementOptions','GET','/inboundPlans/{planId}/placementOptions'),
+  // POST but side-effect-free: Amazon only computes candidate placement
+  // options; nothing is persisted until the separately-gated
+  // confirmPlacementOption call (verified in the Fulfillment Inbound
+  // v2024-03-20 API reference).
   generatePlacement:operation('generatePlacementOptions','POST','/inboundPlans/{planId}/placementOptions'),
   confirmPlacement:operation('confirmPlacementOption','POST','/inboundPlans/{planId}/placementOptions/{optionId}/confirmation','high-risk-write'),
-  transportationOptions:operation('listTransportationOptions','GET','/inboundPlans/{planId}/shipments/{shipmentId}/transportationOptions'),
+  // Official contract is plan-scoped: GET
+  // /inbound/fba/2024-03-20/inboundPlans/{inboundPlanId}/transportationOptions
+  // (no /shipments/{shipmentId} segment). Verified against the
+  // selling-partner-api-models Fulfillment Inbound v2024-03-20 reference.
+  transportationOptions:operation('listTransportationOptions','GET','/inboundPlans/{planId}/transportationOptions'),
+  // POST but side-effect-free: Amazon only computes candidate transportation
+  // options; nothing is persisted until the separately-gated
+  // confirmTransportationOptions call (verified in the Fulfillment Inbound
+  // v2024-03-20 API reference).
   generateTransportation:operation('generateTransportationOptions','POST','/inboundPlans/{planId}/transportationOptions'),
   confirmTransportation:operation('confirmTransportationOptions','POST','/inboundPlans/{planId}/transportationOptions/confirmation','high-risk-write'),
   prepDetails:operation('listPrepDetails','GET','/items/prepDetails'),
@@ -69,6 +84,10 @@ const OPS={
   labels:operation('createMarketplaceItemLabels','POST','/items/labels','high-risk-write'),
   operationStatus:operation('getInboundOperationStatus','GET','/operations/{operationId}'),
   deliveryOptions:operation('listDeliveryWindowOptions','GET','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions'),
+  // POST but side-effect-free: Amazon only computes candidate delivery window
+  // options; nothing is persisted until the separately-gated
+  // confirmDeliveryWindowOptions call (verified in the Fulfillment Inbound
+  // v2024-03-20 API reference).
   generateDelivery:operation('generateDeliveryWindowOptions','POST','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions'),
   confirmDelivery:operation('confirmDeliveryWindowOptions','POST','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions/{optionId}/confirmation','high-risk-write'),
   planBoxes:operation('listInboundPlanBoxes','GET','/inboundPlans/{planId}/boxes'),
@@ -78,6 +97,10 @@ const OPS={
   contentPreviews:operation('listShipmentContentUpdatePreviews','GET','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews'),
   contentPreview:operation('getShipmentContentUpdatePreview','GET','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews/{previewId}'),
   confirmContentPreview:operation('confirmShipmentContentUpdatePreview','POST','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews/{previewId}/confirmation','high-risk-write'),
+  // POST but side-effect-free: Amazon only initiates generation of the
+  // appointment-slot list; booking a slot happens in the separately-gated
+  // scheduleSelfShipAppointment call (verified in the Fulfillment Inbound
+  // v2024-03-20 API reference).
   generateSelfShipSlots:operation('generateSelfShipAppointmentSlots','POST','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentSlots'),
   selfShipSlots:operation('getSelfShipAppointmentSlots','GET','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentSlots'),
   scheduleSelfShip:operation('scheduleSelfShipAppointment','POST','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentSlots/{slotId}/schedule','high-risk-write'),
@@ -342,14 +365,17 @@ export class FbaInboundV2024 {
       }
     );
   }
+  // Official listTransportationOptions is plan-scoped: the path carries no
+  // shipmentId. The shipmentId argument is accepted for call-site
+  // compatibility but is ignored when binding the official path.
   listTransportationOptions(
     marketplaceId:string,
     planId:string,
-    shipmentId:string,
+    _shipmentId?:string,
     paginationToken?:string
   ) {
     return this.call(OPS.transportationOptions,marketplaceId,{
-      ids:{planId,shipmentId},query:{paginationToken}
+      ids:{planId},query:{paginationToken}
     });
   }
   generateTransportationOptions(

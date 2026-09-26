@@ -1,7 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 
-const SUMMARY: OperationDescriptor = {
+export const SUMMARY: OperationDescriptor = {
   id:'inventory.getInventorySummaries', method:'GET', path:'/fba/inventory/v1/summaries',
   risk:'read', defaultRatePerSecond:2, defaultBurst:2
 };

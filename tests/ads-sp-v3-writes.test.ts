@@ -23,7 +23,7 @@ describe('SP v3 writes',()=>{
     await expect(service.createCampaignV3('PROFILE1',{
       name:'V3 campaign',
       targetingType:'MANUAL',
-      dailyBudget:25,
+      budget:{budgetType:'DAILY',budget:25},
       approved:true
     })).rejects.toThrow(/Runtime owner approval required/);
 
@@ -31,7 +31,7 @@ describe('SP v3 writes',()=>{
       service.createCampaignV3('PROFILE1',{
         name:'V3 campaign',
         targetingType:'MANUAL',
-        dailyBudget:25,
+        budget:{budgetType:'DAILY',budget:25},
         approved:true
       })
     );
@@ -41,12 +41,14 @@ describe('SP v3 writes',()=>{
     expect(createOp.id).toBe('ads.sp.createCampaign.v3');
     expect(createOp.method).toBe('POST');
     expect(createOp.path).toBe('/sp/campaigns');
+    // official v3 create shape: budget is {budgetType:'DAILY', budget}, never flat dailyBudget
     expect(request.mock.calls[0][2].body).toEqual([{
       name:'V3 campaign',
       targetingType:'MANUAL',
       state:'PAUSED',
-      dailyBudget:25
+      budget:{budgetType:'DAILY',budget:25}
     }]);
+    expect(request.mock.calls[0][2].body[0].dailyBudget).toBeUndefined();
   });
 
   it('deletes a campaign via POST /sp/campaigns/delete',async()=>{
