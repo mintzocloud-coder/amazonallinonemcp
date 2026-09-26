@@ -20,10 +20,10 @@ describe('Listings Items contract',()=>{
 
   it('blocks a real patch without approval',async()=>{
     const service=new ListingsService({request:vi.fn()} as any,'SELLER1');
-    await expect(service.patch('ATVPDKIKX0DER','SKU-1',{
+    expect(()=>service.patch('ATVPDKIKX0DER','SKU-1',{
       productType:'PRODUCT',
       patches:[{op:'delete',path:'/attributes/item_name'}],
       validationPreview:false
-    })).rejects.toThrow();
+    })).toThrow();
   });
 });
