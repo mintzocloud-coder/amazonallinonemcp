@@ -1,6 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import { verificationEvidence } from '../core/verification.js';
 
 const ELIGIBLE:OperationDescriptor={
   id:'merchantFulfillment.getEligibleShipmentServices.v0',
@@ -54,9 +55,40 @@ export class MerchantFulfillmentService {
     return this.client.request(ADDITIONAL,marketplaceId,{body});
   }
 
-  createShipment(marketplaceId:string,body:unknown,approved=false) {
+  async createShipment(
+    marketplaceId:string,
+    body:unknown,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request(CREATE,marketplaceId,{body});
+
+    const result=await this.client.request<{
+      payload?:{
+        ShipmentId?:string;
+        Status?:string;
+      };
+      errors?:unknown;
+    }>(
+      CREATE,
+      marketplaceId,
+      {body}
+    );
+
+    const mismatches:string[]=[];
+    if(!result.payload?.ShipmentId){
+      mismatches.push('$.payload.ShipmentId: missing purchased shipment ID');
+    }
+    if(result.payload?.Status!=='Purchased'){
+      mismatches.push(
+        '$.payload.Status: expected "Purchased", got '+
+        JSON.stringify(result.payload?.Status)
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(result,mismatches)
+    };
   }
 
   getShipment(marketplaceId:string,shipmentId:string,restrictedDataToken?:string) {
@@ -67,11 +99,56 @@ export class MerchantFulfillmentService {
     );
   }
 
-  cancelShipment(marketplaceId:string,shipmentId:string,approved=false) {
+  async cancelShipment(
+    marketplaceId:string,
+    shipmentId:string,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request(
-      {...CANCEL,path:CANCEL.path.replace('{shipmentId}',encodeURIComponent(shipmentId))},
+
+    const result=await this.client.request<{
+      payload?:{
+        ShipmentId?:string;
+        Status?:string;
+      };
+      errors?:unknown;
+    }>(
+      {
+        ...CANCEL,
+        path:CANCEL.path.replace(
+          '{shipmentId}',
+          encodeURIComponent(shipmentId)
+        )
+      },
       marketplaceId
     );
+
+    const status=result.payload?.Status;
+    const accepted=new Set([
+      'RefundPending',
+      'RefundApplied'
+    ]);
+    const mismatches:string[]=[];
+
+    if(result.payload?.ShipmentId!==shipmentId){
+      mismatches.push(
+        '$.payload.ShipmentId: expected '+
+        JSON.stringify(shipmentId)+
+        ', got '+
+        JSON.stringify(result.payload?.ShipmentId)
+      );
+    }
+
+    if(!status||!accepted.has(status)){
+      mismatches.push(
+        '$.payload.Status: expected RefundPending or RefundApplied, got '+
+        JSON.stringify(status)
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(result,mismatches)
+    };
   }
 }
