@@ -2,77 +2,60 @@ import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 
-const CREATE_DOC: OperationDescriptor = {
-  id: 'feeds.createFeedDocument',
-  method: 'POST',
-  path: '/feeds/2021-06-30/documents',
-  risk: 'reversible-write',
-  defaultRatePerSecond: 0.0222,
-  defaultBurst: 10
-};
-
-const CREATE_FEED: OperationDescriptor = {
-  id: 'feeds.createFeed',
-  method: 'POST',
-  path: '/feeds/2021-06-30/feeds',
-  risk: 'high-risk-write',
-  defaultRatePerSecond: 0.0222,
-  defaultBurst: 10
-};
-
-const GET_FEED: OperationDescriptor = {
-  id: 'feeds.getFeed',
-  method: 'GET',
-  path: '/feeds/2021-06-30/feeds/{feedId}',
-  risk: 'read',
-  defaultRatePerSecond: 2,
-  defaultBurst: 15
-};
-
-const GET_DOC: OperationDescriptor = {
-  id: 'feeds.getFeedDocument',
-  method: 'GET',
-  path: '/feeds/2021-06-30/documents/{documentId}',
-  risk: 'read',
-  defaultRatePerSecond: 0.0222,
-  defaultBurst: 15
-};
+const BASE='/feeds/2021-06-30';
+const CREATE_DOC:OperationDescriptor={id:'feeds.createFeedDocument',method:'POST',path:`${BASE}/documents`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+const CREATE_FEED:OperationDescriptor={id:'feeds.createFeed',method:'POST',path:`${BASE}/feeds`,risk:'high-risk-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+const LIST:OperationDescriptor={id:'feeds.getFeeds',method:'GET',path:`${BASE}/feeds`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+const GET:OperationDescriptor={id:'feeds.getFeed',method:'GET',path:`${BASE}/feeds/{feedId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
+const CANCEL:OperationDescriptor={id:'feeds.cancelFeed',method:'DELETE',path:`${BASE}/feeds/{feedId}`,risk:'reversible-write',defaultRatePerSecond:2,defaultBurst:15};
+const DOC:OperationDescriptor={id:'feeds.getFeedDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
 
 export class ListingsFeedService {
-  constructor(private readonly client: AmazonClient) {}
+  constructor(private readonly client:AmazonClient) {}
 
-  async submitJsonListingsFeed(marketplaceId: string, document: unknown, approved = false) {
-    assertExecutionAllowed({ risk: 'high-risk-write', approved });
-
-    const created = await this.client.request<{ feedDocumentId: string; url: string }>(
-      CREATE_DOC,
-      marketplaceId,
-      { body: { contentType: 'application/json; charset=UTF-8' } }
-    );
-
-    const upload = await fetch(created.url, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json; charset=UTF-8' },
-      body: JSON.stringify(document)
-    });
-    if (!upload.ok) throw new Error(`Feed document upload failed: ${upload.status}`);
-
-    return this.client.request<{ feedId: string }>(CREATE_FEED, marketplaceId, {
-      body: {
-        feedType: 'JSON_LISTINGS_FEED',
-        marketplaceIds: [marketplaceId],
-        inputFeedDocumentId: created.feedDocumentId
-      }
-    });
+  list(marketplaceId:string,input:{
+    feedTypes?:string[];marketplaceIds?:string[];pageSize?:number;processingStatuses?:string[];
+    createdSince?:string;createdUntil?:string;nextToken?:string;
+  }={}) {
+    return this.client.request(LIST,marketplaceId,{query:{
+      feedTypes:input.feedTypes?.join(','),
+      marketplaceIds:(input.marketplaceIds??[marketplaceId]).join(','),
+      pageSize:input.pageSize,
+      processingStatuses:input.processingStatuses?.join(','),
+      createdSince:input.createdSince,
+      createdUntil:input.createdUntil,
+      nextToken:input.nextToken
+    }});
   }
 
-  getFeed(marketplaceId: string, feedId: string) {
-    const op = { ...GET_FEED, path: GET_FEED.path.replace('{feedId}', encodeURIComponent(feedId)) };
-    return this.client.request(op, marketplaceId);
+  async submitJsonListingsFeed(marketplaceId:string,document:unknown,approved=false) {
+    assertExecutionAllowed({risk:'high-risk-write',approved});
+    const created=await this.client.request<{feedDocumentId:string;url:string}>(CREATE_DOC,marketplaceId,{
+      body:{contentType:'application/json; charset=UTF-8'}
+    });
+    const upload=await fetch(created.url,{
+      method:'PUT',
+      headers:{'content-type':'application/json; charset=UTF-8'},
+      body:JSON.stringify(document)
+    });
+    if(!upload.ok)throw new Error(`Feed document upload failed: ${upload.status}`);
+    return this.client.request<{feedId:string}>(CREATE_FEED,marketplaceId,{body:{
+      feedType:'JSON_LISTINGS_FEED',
+      marketplaceIds:[marketplaceId],
+      inputFeedDocumentId:created.feedDocumentId
+    }});
   }
 
-  getFeedDocument(marketplaceId: string, documentId: string) {
-    const op = { ...GET_DOC, path: GET_DOC.path.replace('{documentId}', encodeURIComponent(documentId)) };
-    return this.client.request(op, marketplaceId);
+  getFeed(marketplaceId:string,feedId:string) {
+    return this.client.request({...GET,path:GET.path.replace('{feedId}',encodeURIComponent(feedId))},marketplaceId);
+  }
+
+  cancel(marketplaceId:string,feedId:string,approved=false) {
+    assertExecutionAllowed({risk:'reversible-write',approved});
+    return this.client.request({...CANCEL,path:CANCEL.path.replace('{feedId}',encodeURIComponent(feedId))},marketplaceId);
+  }
+
+  getFeedDocument(marketplaceId:string,documentId:string) {
+    return this.client.request({...DOC,path:DOC.path.replace('{documentId}',encodeURIComponent(documentId))},marketplaceId);
   }
 }
