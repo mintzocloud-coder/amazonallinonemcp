@@ -44,6 +44,7 @@ import { AesGcmEnvelope, decodeEncryptionKey } from './security/encrypted-store.
 import { ServicesService } from './domains/services.js';
 import { FileEventStore } from './events/store.js';
 import { NotificationEventsService } from './events/service.js';
+import { getDistributedState } from './distributed/state.js';
 
 export interface RuntimeAppConfig {
   clientId: string;
@@ -69,12 +70,15 @@ export function createRuntimeForSession(
     refreshToken: session.refreshToken
   });
   const sellerId = session.sellerId;
-  const audit = new FileAuditStore(process.env.AUDIT_LOG_PATH || '.data/audit.jsonl');
+  const distributed=getDistributedState();
+  const audit = distributed?.auditStore ??
+    new FileAuditStore(process.env.AUDIT_LOG_PATH || '.data/audit.jsonl');
   const sellerScope = { allowedMarketplaceIds: session.marketplaceIds };
   const mutationIdempotency = {
-    store: new FileIdempotencyStore(
-      process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
-    ),
+    store: distributed?.idempotencyStore ??
+      new FileIdempotencyStore(
+        process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
+      ),
     sellerId,
     windowMs: Math.max(
       30_000,
@@ -83,7 +87,7 @@ export function createRuntimeForSession(
   };
   const client = new AmazonClient(
     tokenManager,
-    undefined,
+    distributed?.spRateLimiter,
     { store: audit, sellerId },
     sellerScope,
     mutationIdempotency
@@ -94,26 +98,28 @@ export function createRuntimeForSession(
       clientSecret: app.clientSecret,
       scope: 'sellingpartnerapi::notifications'
     }),
-    undefined,
+    distributed?.spRateLimiter,
     { store: audit, sellerId },
     sellerScope,
     mutationIdempotency
   );
-  const stateEnvelope=process.env.TOKEN_ENCRYPTION_KEY
+  const stateEnvelope=!distributed&&process.env.TOKEN_ENCRYPTION_KEY
     ? new AesGcmEnvelope(decodeEncryptionKey(process.env.TOKEN_ENCRYPTION_KEY))
     : undefined;
-  const jobs = new FileJobStore(
-    process.env.JOB_STORE_PATH || '.data/jobs.json',
-    stateEnvelope
-  );
+  const jobs = distributed?.jobStore ??
+    new FileJobStore(
+      process.env.JOB_STORE_PATH || '.data/jobs.json',
+      stateEnvelope
+    );
   const messaging = new MessagingService(client);
   const uploads = new UploadsService(client);
   const dataKiosk = new DataKioskService(client);
   const feeds = new ListingsFeedService(client);
-  const notificationEventStore = new FileEventStore(
-    process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json',
-    stateEnvelope
-  );
+  const notificationEventStore = distributed?.eventStore ??
+    new FileEventStore(
+      process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json',
+      stateEnvelope
+    );
 
   return {
     session,
