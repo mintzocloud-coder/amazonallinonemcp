@@ -44,7 +44,8 @@ for(const path of mcpFiles){
     dynamicSchemaUses.push({
       path,
       line:index+1,
-      tool
+      tool,
+      sourceLine:lines[index].trim()
     });
   }
 }
@@ -93,12 +94,21 @@ const allowedDynamicSchemaTools=new Set([
   'start_json_listings_feed_job'
 ]);
 
+// Amazon Shipping v2 returns a rate-specific JSON schema from
+// getAdditionalInputs. The corresponding purchaseShipment.additionalInputs
+// object is therefore intentionally dynamic and cannot be safely replaced by
+// a guessed fixed local schema.
+const allowedDynamicSchemaLocations=new Set([
+  'src/mcp/schemas/shipping-v2.ts|additionalInputs:z.record(z.unknown()).optional()'
+]);
+
 const unexpectedDynamicSchemas=
-  dynamicSchemaUses.filter(
-    item=>
-      !item.tool ||
-      !allowedDynamicSchemaTools.has(item.tool)
-  );
+  dynamicSchemaUses.filter(item=>{
+    if(item.tool && allowedDynamicSchemaTools.has(item.tool))return false;
+    return !allowedDynamicSchemaLocations.has(
+      item.path+'|'+item.sourceLine
+    );
+  });
 
 if(unexpectedDynamicSchemas.length){
   console.error(
