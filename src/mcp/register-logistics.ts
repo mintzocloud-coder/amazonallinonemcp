@@ -34,7 +34,9 @@ import {
   awdCreateInboundBodySchema,
   awdTransportBodySchema,
   awdCreateOutboundBodySchema,
-  awdCreateReplenishmentBodySchema
+  awdCreateReplenishmentBodySchema,
+  awdUpdateInboundBodySchema,
+  awdUpdateOutboundBodySchema
 } from './schemas/awd.js';
 import {
   fulfillmentPreviewBodySchema,
@@ -877,7 +879,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1),
-      body:z.unknown(),
+      body:awdUpdateInboundBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().awd.updateInbound(
@@ -985,7 +987,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1),
-      body:z.unknown(),
+      body:awdUpdateOutboundBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().awd.updateOutbound(
