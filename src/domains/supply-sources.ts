@@ -1,6 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import { deepSubsetMismatches, verificationEvidence } from '../core/verification.js';
 
 const op=(id:string,method:OperationDescriptor['method'],path:string,risk:OperationDescriptor['risk']='read'):OperationDescriptor=>({
   id:`supplySources.${id}.2020-07-01`,method,path,risk,defaultRatePerSecond:1,defaultBurst:5
@@ -19,16 +20,61 @@ export class SupplySourcesService {
   get(marketplaceId:string,id:string) {
     return this.client.request({...GET,path:GET.path.replace('{id}',encodeURIComponent(id))},marketplaceId);
   }
-  create(marketplaceId:string,body:unknown,approved=false) {
+  async create(marketplaceId:string,body:unknown,approved=false) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request(CREATE,marketplaceId,{body});
+    const result=await this.client.request<{
+      supplySourceId:string;
+      supplySourceCode:string;
+    }>(CREATE,marketplaceId,{body});
+
+    if(!result.supplySourceId){
+      throw new Error('Create Supply Source returned no supplySourceId');
+    }
+
+    const readBack=await this.get(marketplaceId,result.supplySourceId) as Record<string,unknown>;
+    const mismatches=[
+      ...deepSubsetMismatches(readBack.supplySourceId,result.supplySourceId,'$.supplySourceId'),
+      ...deepSubsetMismatches(readBack.supplySourceCode,result.supplySourceCode,'$.supplySourceCode')
+    ];
+
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
-  update(marketplaceId:string,id:string,body:unknown,approved=false) {
+
+  async update(marketplaceId:string,id:string,body:unknown,approved=false) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request({...UPDATE,path:UPDATE.path.replace('{id}',encodeURIComponent(id))},marketplaceId,{body});
+    const result=await this.client.request(
+      {...UPDATE,path:UPDATE.path.replace('{id}',encodeURIComponent(id))},
+      marketplaceId,
+      {body}
+    );
+    const readBack=await this.get(marketplaceId,id);
+    const mismatches=deepSubsetMismatches(readBack,body);
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
-  updateStatus(marketplaceId:string,id:string,status:'Active'|'Inactive',approved=false) {
+
+  async updateStatus(
+    marketplaceId:string,
+    id:string,
+    status:'Active'|'Inactive',
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request({...STATUS,path:STATUS.path.replace('{id}',encodeURIComponent(id))},marketplaceId,{body:{status}});
+    const result=await this.client.request(
+      {...STATUS,path:STATUS.path.replace('{id}',encodeURIComponent(id))},
+      marketplaceId,
+      {body:{status}}
+    );
+    const readBack=await this.get(marketplaceId,id) as Record<string,unknown>;
+    const mismatches=deepSubsetMismatches(readBack.status,status,'$.status');
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
 }
