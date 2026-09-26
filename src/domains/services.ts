@@ -227,6 +227,19 @@ export class ServicesService {
     );
   }
 
+  private pendingAccepted(
+    result:unknown,
+    reason:string
+  ) {
+    return {
+      result,
+      verified:false,
+      verificationStatus:'pending' as const,
+      readBack:result,
+      mismatches:[reason]
+    };
+  }
+
   getJob(
     marketplaceId:string,
     serviceJobId:string
@@ -368,14 +381,14 @@ export class ServicesService {
     };
   }
 
-  assignResources(
+  async assignResources(
     marketplaceId:string,
     serviceJobId:string,
     appointmentId:string,
     body:unknown,
     approved=false
   ) {
-    return this.call(
+    const result=await this.call(
       OPS.assignResources,
       marketplaceId,
       {
@@ -387,16 +400,21 @@ export class ServicesService {
         approved
       }
     );
+
+    return this.pendingAccepted(
+      result,
+      'Services assignAppointmentResources has no authoritative read-back that exposes the assigned AppointmentResources by resourceId'
+    );
   }
 
-  setFulfillment(
+  async setFulfillment(
     marketplaceId:string,
     serviceJobId:string,
     appointmentId:string,
     body:unknown,
     approved=false
   ) {
-    return this.call(
+    const result=await this.call(
       OPS.setFulfillment,
       marketplaceId,
       {
@@ -407,6 +425,11 @@ export class ServicesService {
         body,
         approved
       }
+    );
+
+    return this.pendingAccepted(
+      result,
+      'Services setAppointmentFulfillmentData has no authoritative GET that returns the submitted fulfillment payload in the same contract'
     );
   }
 
@@ -440,13 +463,13 @@ export class ServicesService {
     );
   }
 
-  updateSchedule(
+  async updateSchedule(
     marketplaceId:string,
     resourceId:string,
     body:unknown,
     approved=false
   ) {
-    return this.call(
+    const result=await this.call(
       OPS.updateSchedule,
       marketplaceId,
       {
@@ -455,14 +478,19 @@ export class ServicesService {
         approved
       }
     );
+
+    return this.pendingAccepted(
+      result,
+      'Services updateSchedule exposes no authoritative schedule GET; capacity queries are derived views and are not an exact schedule read-back'
+    );
   }
 
-  createReservation(
+  async createReservation(
     marketplaceId:string,
     body:unknown,
     approved=false
   ) {
-    return this.call(
+    const result=await this.call(
       OPS.createReservation,
       marketplaceId,
       {
@@ -470,15 +498,20 @@ export class ServicesService {
         approved
       }
     );
+
+    return this.pendingAccepted(
+      result,
+      'Services createReservation returns reservation response evidence but exposes no reservation GET for authoritative postcondition verification'
+    );
   }
 
-  updateReservation(
+  async updateReservation(
     marketplaceId:string,
     reservationId:string,
     body:unknown,
     approved=false
   ) {
-    return this.call(
+    const result=await this.call(
       OPS.updateReservation,
       marketplaceId,
       {
@@ -487,20 +520,30 @@ export class ServicesService {
         approved
       }
     );
+
+    return this.pendingAccepted(
+      result,
+      'Services updateReservation can return a replacement reservationId but exposes no reservation GET for authoritative postcondition verification'
+    );
   }
 
-  cancelReservation(
+  async cancelReservation(
     marketplaceId:string,
     reservationId:string,
     approved=false
   ) {
-    return this.call(
+    const result=await this.call(
       OPS.cancelReservation,
       marketplaceId,
       {
         ids:{reservationId},
         approved
       }
+    );
+
+    return this.pendingAccepted(
+      result,
+      'Services cancelReservation exposes no reservation status/read operation to verify the cancellation postcondition'
     );
   }
 
