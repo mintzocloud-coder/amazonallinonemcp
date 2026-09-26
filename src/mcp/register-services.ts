@@ -36,11 +36,10 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
-      body:z.unknown(),
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.cancelJob(
-    input.marketplaceId,input.serviceJobId,input.body,input.approved
+    input.marketplaceId,input.serviceJobId,input.approved
   )));
 
   server.registerTool('services_complete_job',{
@@ -48,11 +47,10 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
-      body:z.unknown(),
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.completeJob(
-    input.marketplaceId,input.serviceJobId,input.body,input.approved
+    input.marketplaceId,input.serviceJobId,input.approved
   )));
 
   server.registerTool('services_add_appointment',{
