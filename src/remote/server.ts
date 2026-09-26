@@ -12,8 +12,32 @@ import { withAmazonSession } from '../auth/context.js';
 import { PersistentOAuthStore, type AmazonOAuthTokens } from '../auth/persistent-oauth-store.js';
 import { SellerCentralOAuthProvider } from '../auth/oauth-provider.js';
 import { endpointForMarketplace } from '../core/marketplaces.js';
+import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../security/approval.js';
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
+
+function toolCallMetadata(body:unknown):{toolName?:string;marketplaceId?:string}{
+  if(!body||typeof body!=='object')return {};
+  const root=body as Record<string,unknown>;
+  if(root.method!=='tools/call')return {};
+  const params=root.params;
+  if(!params||typeof params!=='object')return {};
+  const p=params as Record<string,unknown>;
+  const toolName=typeof p.name==='string'?p.name:undefined;
+  const args=p.arguments;
+  let marketplaceId: string|undefined;
+  if(args&&typeof args==='object'){
+    const value=(args as Record<string,unknown>).marketplaceId;
+    if(typeof value==='string')marketplaceId=value;
+  }
+  return {toolName,marketplaceId};
+}
+
+function bearerMatches(req:Request,expected:string):boolean{
+  const value=req.headers.authorization;
+  return value===`Bearer ${expected}`;
+}
+
 
 function encryptionKey(env:NodeJS.ProcessEnv):Buffer {
   const raw=env.TOKEN_ENCRYPTION_KEY;
@@ -62,6 +86,13 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     env.OAUTH_STORE_PATH || '.data/oauth-store.enc',
     encryptionKey(env)
   );
+  const approvalAuthority=env.OWNER_APPROVAL_SECRET
+    ? new ApprovalAuthority(
+        decodeApprovalSecret(env.OWNER_APPROVAL_SECRET),
+        env.APPROVAL_REPLAY_PATH || '.data/approval-replay.json'
+      )
+    : undefined;
+
   const provider=new SellerCentralOAuthProvider({
     clientId:appConfig.clientId,
     clientSecret:appConfig.clientSecret,
@@ -103,6 +134,36 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     void provider.handleAmazonCallback(req,res);
   });
 
+  app.post('/admin/approvals',(req,res)=>{
+    const adminToken=env.OWNER_ADMIN_TOKEN;
+    if(!adminToken||!approvalAuthority){
+      res.status(503).json({error:'approval_control_plane_not_configured'});
+      return;
+    }
+    if(!bearerMatches(req,adminToken)){
+      res.status(401).json({error:'unauthorized'});
+      return;
+    }
+    const body=(req.body??{}) as Record<string,unknown>;
+    const toolName=typeof body.toolName==='string'?body.toolName:undefined;
+    const sellerId=typeof body.sellerId==='string'?body.sellerId:undefined;
+    const marketplaceId=typeof body.marketplaceId==='string'?body.marketplaceId:undefined;
+    const expiresInSeconds=typeof body.expiresInSeconds==='number'?body.expiresInSeconds:undefined;
+    if(!toolName||!sellerId){
+      res.status(400).json({error:'toolName_and_sellerId_required'});
+      return;
+    }
+    const issued=approvalAuthority.issue({toolName,sellerId,marketplaceId,expiresInSeconds});
+    res.json({
+      approvalToken:issued.token,
+      approvalId:issued.grant.approvalId,
+      expiresAt:new Date(issued.grant.expiresAt*1000).toISOString(),
+      toolName:issued.grant.toolName,
+      sellerId:issued.grant.sellerId,
+      marketplaceId:issued.grant.marketplaceId
+    });
+  });
+
   const auth=requireBearerAuth({
     verifier:provider,
     requiredScopes:[],
@@ -116,12 +177,27 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
         const record=store.getAccess(authInfo.token);
         if(!record?.amazon.sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
-        await withAmazonSession({
+        const amazonSession={
           sellerId:record.amazon.sellerId,
           refreshToken:record.amazon.refreshToken,
           marketplaceIds:record.amazon.marketplaceIds??[],
           selectedMarketplaceId:record.amazon.marketplaceIds?.[0]
-        },()=>handler(req,res));
+        };
+        const meta=toolCallMetadata(req.body);
+        const approvalHeader=req.headers['x-owner-approval-token'];
+        await withAmazonSession(amazonSession,async()=>{
+          if(typeof approvalHeader==='string'&&meta.toolName){
+            if(!approvalAuthority)throw new Error('Approval authority is not configured');
+            const grant=await approvalAuthority.verifyAndConsume(approvalHeader,{
+              toolName:meta.toolName,
+              sellerId:amazonSession.sellerId,
+              marketplaceId:meta.marketplaceId
+            });
+            await withApprovalGrant(grant,()=>handler(req,res));
+            return;
+          }
+          await handler(req,res);
+        });
       })().catch(error=>{
         if(!res.headersSent)res.status(500).json({
           jsonrpc:'2.0',
