@@ -10,7 +10,7 @@ import type {
 } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
-import { PersistentOAuthStore, type AmazonOAuthTokens } from './persistent-oauth-store.js';
+import type { AmazonOAuthStore, AmazonOAuthTokens } from './persistent-oauth-store.js';
 
 export interface SellerCentralOAuthConfig {
   clientId:string;
@@ -22,8 +22,8 @@ export interface SellerCentralOAuthConfig {
 }
 
 export class SellerCentralOAuthProvider implements OAuthServerProvider {
-  readonly clientsStore:PersistentOAuthStore;
-  constructor(private readonly config:SellerCentralOAuthConfig,store:PersistentOAuthStore){
+  readonly clientsStore:AmazonOAuthStore;
+  constructor(private readonly config:SellerCentralOAuthConfig,store:AmazonOAuthStore){
     this.clientsStore=store;
   }
 
@@ -38,7 +38,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
   }
 
   async challengeForAuthorizationCode(_client:OAuthClientInformationFull,authorizationCode:string):Promise<string>{
-    const r=this.clientsStore.getCode(authorizationCode);
+    const r=await this.clientsStore.getCode(authorizationCode);
     if(!r)throw new InvalidGrantError('Invalid authorization code');
     return r.params.codeChallenge;
   }
@@ -68,7 +68,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     refreshToken:string,
     scopes?:string[]
   ):Promise<OAuthTokens>{
-    const r=this.clientsStore.getRefresh(refreshToken);
+    const r=await this.clientsStore.getRefresh(refreshToken);
     if(!r||r.clientId!==client.client_id)throw new InvalidGrantError('Invalid refresh token');
     await this.clientsStore.revoke(refreshToken);
     const issued=await this.clientsStore.issue({
@@ -86,7 +86,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
   }
 
   async verifyAccessToken(token:string):Promise<AuthInfo>{
-    const r=this.clientsStore.getAccess(token);
+    const r=await this.clientsStore.getAccess(token);
     if(!r)throw new InvalidTokenError('Invalid or expired token');
     return {
       token,
