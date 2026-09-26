@@ -169,11 +169,21 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().shipping.getRates(input.marketplaceId,input.body,input.shippingBusinessId)));
 
   server.registerTool('shipping_purchase_shipment',{
-    description:'Purchase Amazon Shipping v2 shipment. Requires approved=true.',
+    description:'Purchase Amazon Shipping v2 shipment. Requires one-time owner approval. Uses Amazon x-amzn-IdempotencyKey; a UUID is generated when idempotencyKey is omitted.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true),shippingBusinessId:z.string().optional()
+      marketplaceId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true),
+      shippingBusinessId:z.string().optional(),
+      idempotencyKey:z.string().min(1).max(128).optional()
     })
-  },async input=>toolResult(await runtime().shipping.purchaseShipment(input.marketplaceId,input.body,input.approved,input.shippingBusinessId)));
+  },async input=>toolResult(await runtime().shipping.purchaseShipment(
+    input.marketplaceId,
+    input.body,
+    input.approved,
+    input.shippingBusinessId,
+    input.idempotencyKey
+  )));
 
   server.registerTool('easy_ship_create_scheduled_package',{
     description:'Create an Easy Ship scheduled package. Requires approved=true.',
@@ -231,9 +241,23 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().merchantFulfillment.cancelShipment(input.marketplaceId,input.shipmentId,input.approved)));
 
   server.registerTool('shipping_direct_purchase',{
-    description:'Direct-purchase an Amazon Shipping v2 shipment. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().shipping.directPurchaseShipment(input.marketplaceId,input.body,input.approved,input.shippingBusinessId)));
+    description:'Direct-purchase an Amazon Shipping v2 shipment. Requires one-time owner approval. Supports Amazon idempotency key and locale headers.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown(),
+      shippingBusinessId:z.string().optional(),
+      idempotencyKey:z.string().min(1).max(128).optional(),
+      locale:z.string().min(2).max(20).optional(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().shipping.directPurchaseShipment(
+    input.marketplaceId,
+    input.body,
+    input.approved,
+    input.shippingBusinessId,
+    input.idempotencyKey,
+    input.locale
+  )));
 
   server.registerTool('shipping_one_click',{
     description:'Create Amazon Shipping v2 one-click shipment. Requires approved=true.',
@@ -251,9 +275,19 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().shipping.getShipmentDocuments(input.marketplaceId,input.shipmentId,input.query,input.shippingBusinessId)));
 
   server.registerTool('shipping_cancel_shipment',{
-    description:'Cancel Amazon Shipping v2 shipment. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),shippingBusinessId:z.string().optional(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().shipping.cancelShipment(input.marketplaceId,input.shipmentId,input.approved,input.shippingBusinessId)));
+    description:'Request cancellation of an Amazon Shipping v2 shipment. Requires one-time owner approval. Amazon exposes no shipment-status GET for this API, so the tool returns verificationStatus=pending after Amazon accepts the request.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      shippingBusinessId:z.string().optional(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().shipping.cancelShipment(
+    input.marketplaceId,
+    input.shipmentId,
+    input.approved,
+    input.shippingBusinessId
+  )));
 
   server.registerTool('shipping_get_additional_inputs',{
     description:'Get Shipping v2 additional-input schema for shipment purchase.',
