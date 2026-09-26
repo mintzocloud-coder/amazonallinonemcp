@@ -2,6 +2,17 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
 import { toolResult } from './result.js';
+import {
+  servicesAddAppointmentBodySchema,
+  servicesRescheduleAppointmentBodySchema,
+  servicesAssignResourcesBodySchema,
+  servicesSetFulfillmentBodySchema,
+  servicesRangeCapacityBodySchema,
+  servicesFixedCapacityBodySchema,
+  servicesUpdateScheduleBodySchema,
+  servicesReservationBodySchema,
+  servicesUploadDocumentBodySchema
+} from './schemas/services.js';
 
 const querySchema=z.record(
   z.union([z.string(),z.number(),z.boolean()])
@@ -58,7 +69,7 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesAddAppointmentBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.addAppointment(
@@ -71,7 +82,7 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
       appointmentId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesRescheduleAppointmentBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.rescheduleAppointment(
@@ -84,7 +95,7 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
       appointmentId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesAssignResourcesBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.assignResources(
@@ -97,7 +108,7 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
       appointmentId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesSetFulfillmentBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.setFulfillment(
@@ -109,7 +120,7 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
-      body:z.unknown()
+      body:servicesRangeCapacityBodySchema
     })
   },async input=>toolResult(await runtime().services.rangeCapacity(
     input.marketplaceId,input.resourceId,input.body
@@ -120,7 +131,7 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
-      body:z.unknown()
+      body:servicesFixedCapacityBodySchema
     })
   },async input=>toolResult(await runtime().services.fixedCapacity(
     input.marketplaceId,input.resourceId,input.body
@@ -131,7 +142,7 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesUpdateScheduleBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.updateSchedule(
@@ -142,7 +153,7 @@ export function registerServicesTools(
     description:'Create a service reservation. Requires one-time owner approval.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesReservationBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.createReservation(
@@ -154,7 +165,7 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       reservationId:z.string().min(1),
-      body:z.unknown(),
+      body:servicesReservationBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().services.updateReservation(
@@ -197,7 +208,7 @@ export function registerServicesTools(
     description:'Create a Services API document upload destination.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown()
+      body:servicesUploadDocumentBodySchema
     })
   },async input=>toolResult(await runtime().services.createDocumentUploadDestination(
     input.marketplaceId,input.body
