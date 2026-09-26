@@ -3,6 +3,7 @@ import { requireAmazonSession, type AuthenticatedAmazonSession } from './auth/co
 import { RestrictedDataTokenBroker } from './auth/restricted-data-token.js';
 import { AmazonClient } from './core/amazon-client.js';
 import { FileAuditStore } from './core/audit.js';
+import { FileIdempotencyStore } from './core/idempotency.js';
 import { FileJobStore } from './jobs/job-store.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
@@ -64,7 +65,23 @@ export function createRuntimeForSession(
   const sellerId = session.sellerId;
   const audit = new FileAuditStore(process.env.AUDIT_LOG_PATH || '.data/audit.jsonl');
   const sellerScope = { allowedMarketplaceIds: session.marketplaceIds };
-  const client = new AmazonClient(tokenManager, undefined, { store: audit, sellerId }, sellerScope);
+  const mutationIdempotency = {
+    store: new FileIdempotencyStore(
+      process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
+    ),
+    sellerId,
+    windowMs: Math.max(
+      30_000,
+      Number(process.env.IDEMPOTENCY_WINDOW_SECONDS || 900) * 1000
+    )
+  };
+  const client = new AmazonClient(
+    tokenManager,
+    undefined,
+    { store: audit, sellerId },
+    sellerScope,
+    mutationIdempotency
+  );
   const grantlessNotificationsClient = new AmazonClient(
     new GrantlessLwaTokenManager({
       clientId: app.clientId,
@@ -73,7 +90,8 @@ export function createRuntimeForSession(
     }),
     undefined,
     { store: audit, sellerId },
-    sellerScope
+    sellerScope,
+    mutationIdempotency
   );
   const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
 
