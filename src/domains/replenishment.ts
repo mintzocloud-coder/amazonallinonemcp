@@ -12,12 +12,38 @@ const PARTNER:OperationDescriptor={
   defaultRatePerSecond:1,defaultBurst:1
 };
 
+function assertMarketplaceScope(
+  marketplaceId:string,
+  body:unknown
+):void {
+  if(!body||typeof body!=='object'||Array.isArray(body))return;
+  const record=body as Record<string,unknown>;
+  const direct=record.marketplaceId;
+  const filters=record.filters;
+  const filtered=
+    filters&&typeof filters==='object'&&!Array.isArray(filters)
+      ? (filters as Record<string,unknown>).marketplaceId
+      : undefined;
+  const embedded=
+    typeof direct==='string'
+      ? direct
+      : (typeof filtered==='string' ? filtered : undefined);
+
+  if(embedded&&embedded!==marketplaceId){
+    throw new Error(
+      'Replenishment body marketplaceId does not match authenticated tool marketplace scope'
+    );
+  }
+}
+
 export class ReplenishmentService {
   constructor(private readonly client:AmazonClient) {}
   listOfferMetrics(marketplaceId:string,body:unknown) {
+    assertMarketplaceScope(marketplaceId,body);
     return this.client.request(OFFER,marketplaceId,{body});
   }
   getSellingPartnerMetrics(marketplaceId:string,body:unknown) {
+    assertMarketplaceScope(marketplaceId,body);
     return this.client.request(PARTNER,marketplaceId,{body});
   }
 }
