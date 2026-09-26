@@ -55,6 +55,47 @@ export function registerCommerceTools(server:McpServer,runtime:()=>AmazonRuntime
     inputSchema:z.object({marketplaceId:z.string().min(1),asins:z.array(z.string()).min(1).max(20)})
   },async input=>toolResult(await runtime().pricing.competitiveSummary(input.marketplaceId,input.asins)));
 
+  server.registerTool('estimate_fees_for_sku',{
+    description:'Get Product Fees API estimate for a seller SKU.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),sku:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().fees.forSku(input.marketplaceId,input.sku,input.body)));
+
+  server.registerTool('estimate_fees_for_asin',{
+    description:'Get Product Fees API estimate for an ASIN.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),asin:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().fees.forAsin(input.marketplaceId,input.asin,input.body)));
+
+  server.registerTool('estimate_fees_batch',{
+    description:'Batch Product Fees API estimates.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().fees.batch(input.marketplaceId,input.body)));
+
+  server.registerTool('get_item_review_topics',{
+    description:'Get Customer Feedback API 2024 positive/negative review topics for an ASIN.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),asin:z.string().min(1),
+      sortBy:z.enum(['MENTIONS','STAR_RATING_IMPACT']).optional()
+    })
+  },async input=>toolResult(await runtime().customerFeedback.itemTopics(input.marketplaceId,input.asin,input.sortBy)));
+
+  server.registerTool('get_item_review_trends',{
+    description:'Get six-month Customer Feedback review trends for an ASIN.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),asin:z.string().min(1)})
+  },async input=>toolResult(await runtime().customerFeedback.itemTrends(input.marketplaceId,input.asin)));
+
+  server.registerTool('get_browse_node_review_topics',{
+    description:'Get Customer Feedback review topics for a browse node.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),browseNodeId:z.string().min(1),
+      sortBy:z.enum(['MENTIONS','STAR_RATING_IMPACT']).optional()
+    })
+  },async input=>toolResult(await runtime().customerFeedback.browseNodeTopics(input.marketplaceId,input.browseNodeId,input.sortBy)));
+
+  server.registerTool('get_browse_node_review_trends',{
+    description:'Get six-month Customer Feedback review trends for a browse node.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),browseNodeId:z.string().min(1)})
+  },async input=>toolResult(await runtime().customerFeedback.browseNodeTrends(input.marketplaceId,input.browseNodeId)));
+
   server.registerTool('get_marketplace_participations',{
     description:'Get seller marketplace participations.',
     inputSchema:z.object({marketplaceId:z.string().min(1)})
