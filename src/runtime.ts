@@ -16,6 +16,18 @@ import { SalesService } from './domains/sales.js';
 import { FbaInboundV2024 } from './domains/fba-inbound-v2024.js';
 import { ReportsService } from './domains/reports.js';
 import { NotificationSubscriptionsService } from './domains/notification-subscriptions.js';
+import { SupplySourcesService } from './domains/supply-sources.js';
+import { UploadsService } from './domains/uploads.js';
+import { ReplenishmentService } from './domains/replenishment.js';
+import { AwdService } from './domains/awd.js';
+import { ShippingV2Service } from './domains/shipping-v2.js';
+import { EasyShipService } from './domains/easy-ship.js';
+import { ExternalFulfillmentService } from './domains/external-fulfillment.js';
+import { SellerWalletService } from './domains/seller-wallet.js';
+import { FbaInboundEligibilityService } from './domains/fba-inbound-eligibility.js';
+import { MessagingService } from './domains/messaging.js';
+import { FulfillmentOutboundService } from './domains/fulfillment-outbound.js';
+import { AplusService } from './domains/aplus.js';
 
 export function createRuntime(env = process.env) {
   const clientId = env.LWA_CLIENT_ID;
@@ -44,11 +56,23 @@ export function createRuntime(env = process.env) {
     restrictions: new ListingRestrictionsService(client, sellerId),
     inventory: new InventoryService(client),
     dataKiosk: new DataKioskService(client),
-    pricing: new PricingService(client, sellerId),
+    pricing: new PricingService(client),
     sales: new SalesService(client),
     fbaInbound: new FbaInboundV2024(client),
     reports: new ReportsService(client, jobs),
     notificationSubscriptions: new NotificationSubscriptionsService(client),
+    supplySources: new SupplySourcesService(client),
+    uploads: new UploadsService(client),
+    replenishment: new ReplenishmentService(client),
+    awd: new AwdService(client),
+    shipping: new ShippingV2Service(client),
+    easyShip: new EasyShipService(client),
+    externalFulfillment: new ExternalFulfillmentService(client),
+    sellerWallet: new SellerWalletService(client),
+    fbaInboundEligibility: new FbaInboundEligibilityService(client),
+    messaging: new MessagingService(client),
+    fulfillmentOutbound: new FulfillmentOutboundService(client),
+    aplus: new AplusService(client),
     jobs
   };
 }
