@@ -51,9 +51,11 @@ Completed or substantially covered:
 
 Remaining:
 
-- [ ] Finish authoritative postcondition verification for the remaining
+- [x] Finish authoritative postcondition verification for the remaining
       Services and helper mutations where Amazon exposes a reliable
-      read-back/status operation.
+      read-back/status operation. Services writes without a reliable same-shape
+      read-back now return explicit pending evidence instead of claiming
+      verified completion.
 - [x] For reviewed operations whose effect is asynchronous or has no
       authoritative GET, return explicit pending/accepted evidence rather than
       claiming verified completion.
