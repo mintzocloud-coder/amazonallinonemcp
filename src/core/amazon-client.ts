@@ -1,7 +1,7 @@
 import { endpointForMarketplace } from './marketplaces.js';
 import { OperationRateLimiter } from './rate-limiter.js';
 import type { OperationDescriptor } from './types.js';
-import type { LwaTokenManager } from '../auth/lwa.js';
+import type { AccessTokenProvider } from '../auth/lwa.js';
 
 export class AmazonHttpError extends Error {
   constructor(message: string, readonly status: number, readonly retryable: boolean, readonly body?: unknown) {
@@ -11,7 +11,7 @@ export class AmazonHttpError extends Error {
 
 export class AmazonClient {
   constructor(
-    private readonly tokenManager: LwaTokenManager,
+    private readonly tokenManager: AccessTokenProvider,
     private readonly limiter = new OperationRateLimiter()
   ) {}
 
