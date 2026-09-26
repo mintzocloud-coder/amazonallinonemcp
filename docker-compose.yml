@@ -1,0 +1,30 @@
+services:
+  amazon-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MCP_HTTP_HOST: 0.0.0.0
+      MCP_HTTP_PORT: 3000
+      OAUTH_STORE_PATH: /app/.data/oauth-store.enc
+      ADS_STORE_PATH: /app/.data/ads-store.enc
+      JOB_STORE_PATH: /app/.data/jobs.enc
+      NOTIFICATION_EVENT_STORE_PATH: /app/.data/notification-events.enc
+      AUDIT_LOG_PATH: /app/.data/audit.jsonl
+      IDEMPOTENCY_LOG_PATH: /app/.data/idempotency.jsonl
+      APPROVAL_REPLAY_PATH: /app/.data/approval-replay.json
+    ports:
+      - "3000:3000"
+    volumes:
+      - amazon_mcp_state:/app/.data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  amazon_mcp_state:
