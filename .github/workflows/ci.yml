@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm install
+      - run: npm run check:tools
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
