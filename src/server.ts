@@ -7,6 +7,8 @@ import { registerListingTools } from './mcp/register-listings.js';
 import { registerFinanceTools } from './mcp/register-finance.js';
 import { registerLogisticsTools } from './mcp/register-logistics.js';
 import { registerEngagementTools } from './mcp/register-engagement.js';
+import { registerAdsTools } from './mcp/register-ads.js';
+import { adsRuntimeForCurrentSession } from './ads/runtime.js';
 
 export function createMcpServer(runtime:()=>AmazonRuntime):McpServer {
   const server=new McpServer({name:'amazonallinonemcp',version:'0.2.0'});
@@ -15,6 +17,7 @@ export function createMcpServer(runtime:()=>AmazonRuntime):McpServer {
   registerFinanceTools(server,runtime);
   registerLogisticsTools(server,runtime);
   registerEngagementTools(server,runtime);
+  registerAdsTools(server,adsRuntimeForCurrentSession);
   return server;
 }
 
