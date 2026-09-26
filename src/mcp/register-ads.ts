@@ -786,6 +786,25 @@ export function registerAdsTools(
           approved: z.literal(true)
         }).strict(),
         z.object({
+          kind: z.literal('PRODUCT_CATEGORY'),
+          adGroupId: z.string().min(1),
+          refinement: z.object({
+            productBrandId: z.string().min(1).optional(),
+            productCategoryId: z.string().min(1).optional(),
+            productPriceGreaterThan: z.number().nonnegative().optional(),
+            productPriceLessThan: z.number().nonnegative().optional(),
+            productRatingGreaterThan: z.number().nonnegative().optional(),
+            productRatingLessThan: z.number().nonnegative().optional()
+          }).strict().refine(
+            value => Object.values(value).some(v=>v!==undefined),
+            {message:'At least one product-category refinement is required'}
+          ),
+          bid: z.number().positive().optional(),
+          negative: z.boolean().optional(),
+          state: z.enum(['ENABLED','PAUSED']).optional(),
+          approved: z.literal(true)
+        }).strict(),
+        z.object({
           kind: z.literal('THEME'),
           adGroupId: z.string().min(1),
           matchType: z.enum([
