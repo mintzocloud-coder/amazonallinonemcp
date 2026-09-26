@@ -846,4 +846,65 @@ export function registerAdsTools(
     ));
   });
 
+
+  server.registerTool('ads_sb_delete_campaign',{
+    description:
+      'Delete one Sponsored Brands campaign through the current Unified API. Requires one-time owner approval; verification accepts either no query result or terminal ARCHIVED state.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.deleteCampaign(
+      input.profileId,input.campaignId,input.approved
+    ));
+  });
+
+  server.registerTool('ads_sb_delete_ad_group',{
+    description:
+      'Delete one Sponsored Brands ad group through the Unified API. Requires one-time owner approval and terminal read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adGroupId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.deleteAdGroup(
+      input.profileId,input.adGroupId,input.approved
+    ));
+  });
+
+  server.registerTool('ads_sb_delete_ad',{
+    description:
+      'Delete one Sponsored Brands ad through the Unified API. Requires one-time owner approval and terminal read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.deleteAd(
+      input.profileId,input.adId,input.approved
+    ));
+  });
+
+  server.registerTool('ads_sb_delete_target',{
+    description:
+      'Delete one Sponsored Brands target through the Unified API. Requires one-time owner approval and terminal read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      targetId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.deleteTarget(
+      input.profileId,input.targetId,input.approved
+    ));
+  });
+
 }
