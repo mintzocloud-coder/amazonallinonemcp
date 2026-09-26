@@ -1,5 +1,20 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
+export function decodeEncryptionKey(raw:string):Buffer {
+  if(/^[0-9a-f]{64}$/i.test(raw)){
+    return Buffer.from(raw,'hex');
+  }
+
+  const decoded=Buffer.from(raw,'base64');
+  if(decoded.length===32){
+    return decoded;
+  }
+
+  throw new Error(
+    'Encryption key must be exactly 32 bytes encoded as 64 hex chars or base64'
+  );
+}
+
 export interface SecretRecordStore {
   get(key: string): Promise<string | undefined>;
   set(key: string, encryptedValue: string): Promise<void>;
