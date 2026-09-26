@@ -18,7 +18,7 @@ describe('MCF scope and return verification',()=>{
     const request=vi.fn();
     const service=new FulfillmentOutboundService({request} as any);
 
-    await expect(service.preview(
+    expect(()=>service.preview(
       'ATVPDKIKX0DER',
       {
         marketplaceId:'A2EUQ1WTGCTBG2',
@@ -30,7 +30,7 @@ describe('MCF scope and return verification',()=>{
         },
         items:[]
       }
-    )).rejects.toThrow(/marketplaceId does not match/);
+    )).toThrow(/marketplaceId does not match/);
 
     expect(request).not.toHaveBeenCalled();
   });
