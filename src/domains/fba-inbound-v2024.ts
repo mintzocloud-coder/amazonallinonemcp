@@ -70,6 +70,81 @@ const OPS={
 export class FbaInboundV2024 {
   constructor(private readonly client:AmazonClient) {}
 
+  private async callAsync<T extends {operationId:string}>(
+    op:OperationDescriptor,
+    marketplaceId:string,
+    args:{
+      ids?:Record<string,string>;
+      query?:Record<string,string|number|boolean|undefined>;
+      body?:unknown;
+      approved?:boolean;
+    }={}
+  ) {
+    const result=await this.call<T>(
+      op,
+      marketplaceId,
+      args
+    );
+
+    if(!result.operationId){
+      throw new Error(
+        op.id+' returned no operationId'
+      );
+    }
+
+    const operationStatus=
+      await this.operation(
+        marketplaceId,
+        result.operationId
+      ) as {
+        operation?:string;
+        operationId?:string;
+        operationStatus?:'SUCCESS'|'FAILED'|'IN_PROGRESS';
+        operationProblems?:Array<{
+          code?:string;
+          message?:string;
+          severity?:string;
+          details?:string;
+        }>;
+      };
+
+    if(operationStatus.operationId!==result.operationId){
+      throw new Error(
+        'FBA Inbound operation-status response ID does not match queued operation'
+      );
+    }
+
+    if(operationStatus.operationStatus==='FAILED'){
+      throw new Error(
+        'FBA Inbound async operation failed: '+
+        JSON.stringify(
+          operationStatus.operationProblems??[]
+        )
+      );
+    }
+
+    if(operationStatus.operationStatus==='SUCCESS'){
+      return {
+        result,
+        verified:true,
+        verificationStatus:'verified' as const,
+        readBack:operationStatus
+      };
+    }
+
+    return {
+      result,
+      verified:false,
+      verificationStatus:'pending' as const,
+      readBack:operationStatus,
+      mismatches:[
+        'FBA Inbound async operation is still IN_PROGRESS; refresh operationId '+
+        result.operationId+
+        ' before claiming completion'
+      ]
+    };
+  }
+
   private call<T=unknown>(
     op:OperationDescriptor,
     marketplaceId:string,
@@ -99,7 +174,14 @@ export class FbaInboundV2024 {
     return this.call(OPS.get,marketplaceId,{ids:{planId}});
   }
   create(marketplaceId:string,body:unknown,approved=false) {
-    return this.call(OPS.create,marketplaceId,{body,approved});
+    return this.callAsync<{
+      inboundPlanId:string;
+      operationId:string;
+    }>(
+      OPS.create,
+      marketplaceId,
+      {body,approved}
+    );
   }
   listShipments(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.shipments,marketplaceId,{ids:{planId},query:{paginationToken}});
@@ -108,7 +190,14 @@ export class FbaInboundV2024 {
     return this.call(OPS.shipment,marketplaceId,{ids:{planId,shipmentId}});
   }
   cancel(marketplaceId:string,planId:string,approved=false) {
-    return this.call(OPS.cancel,marketplaceId,{ids:{planId},body:{},approved});
+    return this.callAsync<{operationId:string}>(
+      OPS.cancel,
+      marketplaceId,
+      {
+        ids:{planId},
+        approved
+      }
+    );
   }
   updatePlanName(marketplaceId:string,planId:string,name:string,approved=false) {
     return this.call(OPS.renamePlan,marketplaceId,{ids:{planId},body:{name},approved});
@@ -122,11 +211,27 @@ export class FbaInboundV2024 {
   listPackingOptions(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.packingOptions,marketplaceId,{ids:{planId},query:{paginationToken}});
   }
-  generatePackingOptions(marketplaceId:string,planId:string,body:unknown={}) {
-    return this.call(OPS.generatePacking,marketplaceId,{ids:{planId},body});
+  generatePackingOptions(marketplaceId:string,planId:string) {
+    return this.callAsync<{operationId:string}>(
+      OPS.generatePacking,
+      marketplaceId,
+      {ids:{planId}}
+    );
   }
-  confirmPackingOption(marketplaceId:string,planId:string,optionId:string,approved=false) {
-    return this.call(OPS.confirmPacking,marketplaceId,{ids:{planId,optionId},body:{},approved});
+  confirmPackingOption(
+    marketplaceId:string,
+    planId:string,
+    optionId:string,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.confirmPacking,
+      marketplaceId,
+      {
+        ids:{planId,optionId},
+        approved
+      }
+    );
   }
   listPackingGroupBoxes(marketplaceId:string,planId:string,groupId:string,paginationToken?:string) {
     return this.call(OPS.packingBoxes,marketplaceId,{ids:{planId,groupId},query:{paginationToken}});
@@ -134,11 +239,34 @@ export class FbaInboundV2024 {
   listPlacementOptions(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.placementOptions,marketplaceId,{ids:{planId},query:{paginationToken}});
   }
-  generatePlacementOptions(marketplaceId:string,planId:string,body:unknown={}) {
-    return this.call(OPS.generatePlacement,marketplaceId,{ids:{planId},body});
+  generatePlacementOptions(
+    marketplaceId:string,
+    planId:string,
+    body:unknown
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.generatePlacement,
+      marketplaceId,
+      {
+        ids:{planId},
+        body
+      }
+    );
   }
-  confirmPlacementOption(marketplaceId:string,planId:string,optionId:string,approved=false) {
-    return this.call(OPS.confirmPlacement,marketplaceId,{ids:{planId,optionId},body:{},approved});
+  confirmPlacementOption(
+    marketplaceId:string,
+    planId:string,
+    optionId:string,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.confirmPlacement,
+      marketplaceId,
+      {
+        ids:{planId,optionId},
+        approved
+      }
+    );
   }
   listTransportationOptions(
     marketplaceId:string,
@@ -150,11 +278,35 @@ export class FbaInboundV2024 {
       ids:{planId,shipmentId},query:{paginationToken}
     });
   }
-  generateTransportationOptions(marketplaceId:string,planId:string,body:unknown={}) {
-    return this.call(OPS.generateTransportation,marketplaceId,{ids:{planId},body});
+  generateTransportationOptions(
+    marketplaceId:string,
+    planId:string,
+    body:unknown
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.generateTransportation,
+      marketplaceId,
+      {
+        ids:{planId},
+        body
+      }
+    );
   }
-  confirmTransportationOptions(marketplaceId:string,planId:string,body:unknown,approved=false) {
-    return this.call(OPS.confirmTransportation,marketplaceId,{ids:{planId},body,approved});
+  confirmTransportationOptions(
+    marketplaceId:string,
+    planId:string,
+    body:unknown,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.confirmTransportation,
+      marketplaceId,
+      {
+        ids:{planId},
+        body,
+        approved
+      }
+    );
   }
   listPrepDetails(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.prepDetails,marketplaceId,{
@@ -214,9 +366,17 @@ export class FbaInboundV2024 {
     });
   }
   generateDeliveryWindowOptions(
-    marketplaceId:string,planId:string,shipmentId:string,body:unknown={}
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string
   ) {
-    return this.call(OPS.generateDelivery,marketplaceId,{ids:{planId,shipmentId},body});
+    return this.callAsync<{operationId:string}>(
+      OPS.generateDelivery,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId}
+      }
+    );
   }
   confirmDeliveryWindowOptions(
     marketplaceId:string,
@@ -225,8 +385,17 @@ export class FbaInboundV2024 {
     optionId:string,
     approved=false
   ) {
-    return this.call(OPS.confirmDelivery,marketplaceId,{
-      ids:{planId,shipmentId,optionId},body:{},approved
-    });
+    return this.callAsync<{operationId:string}>(
+      OPS.confirmDelivery,
+      marketplaceId,
+      {
+        ids:{
+          planId,
+          shipmentId,
+          optionId
+        },
+        approved
+      }
+    );
   }
 }
