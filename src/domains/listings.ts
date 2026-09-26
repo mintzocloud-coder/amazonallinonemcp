@@ -1,4 +1,7 @@
-import type { AmazonClient } from '../core/amazon-client.js';
+import {
+  AmazonHttpError,
+  type AmazonClient
+} from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 
@@ -63,32 +66,98 @@ export class ListingsService {
     }});
   }
 
-  patch(marketplaceId:string,sku:string,input:{
+  async patch(marketplaceId:string,sku:string,input:{
     productType:string;patches:ListingPatch[];approved?:boolean;validationPreview?:boolean;
   }) {
     const preview=input.validationPreview!==false;
     assertExecutionAllowed({risk:PATCH.risk,approved:input.approved,dryRun:preview});
-    return this.client.request({...PATCH,path:this.itemPath(sku)},marketplaceId,{
+
+    const submission=await this.client.request({...PATCH,path:this.itemPath(sku)},marketplaceId,{
       query:{marketplaceIds:marketplaceId,mode:preview?'VALIDATION_PREVIEW':undefined},
       body:{productType:input.productType,patches:input.patches}
     });
+
+    if(preview)return submission;
+
+    return {
+      submission,
+      verification:await this.readBack(marketplaceId,sku)
+    };
   }
 
-  put(marketplaceId:string,sku:string,input:{
+  async put(marketplaceId:string,sku:string,input:{
     productType:string;attributes:Record<string,unknown>;approved?:boolean;validationPreview?:boolean;
   }) {
     const preview=input.validationPreview!==false;
     assertExecutionAllowed({risk:PUT.risk,approved:input.approved,dryRun:preview});
-    return this.client.request({...PUT,path:this.itemPath(sku)},marketplaceId,{
+
+    const submission=await this.client.request({...PUT,path:this.itemPath(sku)},marketplaceId,{
       query:{marketplaceIds:marketplaceId,mode:preview?'VALIDATION_PREVIEW':undefined},
       body:{productType:input.productType,requirements:'LISTING',attributes:input.attributes}
     });
+
+    if(preview)return submission;
+
+    return {
+      submission,
+      verification:await this.readBack(marketplaceId,sku)
+    };
   }
 
-  delete(marketplaceId:string,sku:string,issueLocale?:string,approved=false) {
+  async delete(marketplaceId:string,sku:string,issueLocale?:string,approved=false) {
     assertExecutionAllowed({risk:DELETE.risk,approved});
-    return this.client.request({...DELETE,path:this.itemPath(sku)},marketplaceId,{
-      query:{marketplaceIds:marketplaceId,issueLocale}
-    });
+
+    const submission=await this.client.request(
+      {...DELETE,path:this.itemPath(sku)},
+      marketplaceId,
+      {query:{marketplaceIds:marketplaceId,issueLocale}}
+    );
+
+    try {
+      const listing=await this.get(marketplaceId,sku,['summaries','issues']);
+      return {
+        submission,
+        verification:{
+          status:'pending',
+          deleted:false,
+          reason:'Listing is still readable immediately after delete; Amazon may still be applying the change',
+          listing
+        }
+      };
+    } catch(error) {
+      if(error instanceof AmazonHttpError && error.status===404) {
+        return {
+          submission,
+          verification:{status:'verified',deleted:true}
+        };
+      }
+      return {
+        submission,
+        verification:{
+          status:'pending',
+          deleted:undefined,
+          reason:error instanceof Error?error.message:String(error)
+        }
+      };
+    }
+  }
+
+  private async readBack(marketplaceId:string,sku:string) {
+    try {
+      const listing=await this.get(
+        marketplaceId,
+        sku,
+        ['summaries','attributes','issues','offers','fulfillmentAvailability','procurement']
+      );
+      return {
+        status:'read-back',
+        listing
+      };
+    } catch(error) {
+      return {
+        status:'pending',
+        reason:error instanceof Error?error.message:String(error)
+      };
+    }
   }
 }
