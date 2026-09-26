@@ -23,7 +23,9 @@ export class NotificationProcessor {
       nextAttemptAt:undefined
     });
 
-    const handler=this.handlers.get(record.event.notificationType);
+    const handler=
+      this.handlers.get(record.event.notificationType) ??
+      this.handlers.get('*');
     if(!handler){
       return this.store.mark(record.id,sellerId,{
         status:'pending',
