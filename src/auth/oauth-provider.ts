@@ -68,9 +68,11 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     refreshToken:string,
     scopes?:string[]
   ):Promise<OAuthTokens>{
-    const r=await this.clientsStore.getRefresh(refreshToken);
-    if(!r||r.clientId!==client.client_id)throw new InvalidGrantError('Invalid refresh token');
-    await this.clientsStore.revoke(refreshToken);
+    const r=await this.clientsStore.takeRefresh(
+      refreshToken,
+      client.client_id
+    );
+    if(!r)throw new InvalidGrantError('Invalid refresh token');
     const issued=await this.clientsStore.issue({
       clientId:client.client_id,
       scopes:scopes??r.scopes,
