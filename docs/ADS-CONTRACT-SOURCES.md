@@ -117,3 +117,83 @@ than a fixed local request model:
 
 CI allowlists these uses and rejects new unreviewed generic `z.unknown()`
 inputs.
+
+## Amazon Marketing Cloud (AMC)
+
+AMC reporting and audiences are implemented ONLY for the operations whose
+exact method + path + request shape appear in the official Amazon Ads
+Advanced Tools Center guides (verified 2026-09-27):
+
+- `guides/amazon-marketing-cloud/reporting/create-workflow`
+  - `POST /amc/reporting/{instanceId}/workflows`
+  - `GET /amc/reporting/{instanceId}/workflows`
+  - `GET /amc/reporting/{instanceId}/workflows/{workflowId}`
+  - `PUT /amc/reporting/{instanceId}/workflows/{workflowId}`
+  - `DELETE /amc/reporting/{instanceId}/workflows/{workflowId}`
+  - Request body fields: `workflowId` (letters/digits/`.`/`-`/`_` only),
+    `sqlQuery` (single-line SQL), `distinctUserCountColumn`,
+    `filteredMetricsDiscriminatorColumn`, `filteredReasonColumn`
+  - Headers include `Amazon-Advertising-API-AdvertiserId` and
+    `Amazon-Advertising-API-MarketplaceId` alongside the standard client-id +
+    bearer headers
+- `guides/amazon-marketing-cloud/reporting/schedule-workflow`
+  - `POST /amc/reporting/{instanceId}/schedules`
+  - `GET /amc/reporting/{instanceId}/schedules`
+  - `GET /amc/reporting/{instanceId}/schedules/{scheduleId}`
+  - `PUT /amc/reporting/{instanceId}/schedules/{scheduleId}`
+  - Request body fields: `scheduleId`, `workflowId`, `aggregationPeriod`
+    (e.g. `Weekly`), `aggregationStartDay` (e.g. `Tuesday`),
+    `aggregationHourUtc` (hours after midnight UTC), `scheduleEnabled`
+  - When a schedule triggers, results are placed in the S3 bucket associated
+    with the AMC instance
+- `guides/amazon-marketing-cloud/audiences/audience-management-service`
+  - `GET /amc/audiences/connections/terms` (terms acceptance status)
+  - `GET /amc/audiences/metadata/{audienceId}` (audience metadata read)
+  - Officially documented but intentionally NOT implemented: `POST`/`PUT`
+    metadata, `POST` lookalike, `POST` records, `PATCH` terms — the exact
+    request-body schemas are not published in the verified guides, and `PATCH`
+    terms accepts legal terms, a consequential action that must never be
+    automated silently
+
+### Intentionally withheld AMC operations
+
+- Workflow executions (on-demand runs): the official guides reference
+  "Workflow Execution resources" but publish no exact method + path in the
+  guides reachable for verification. No executions endpoint is wired; use
+  schedules to run queries.
+- Rule-based audience query execution: no exact official request schema
+  verified.
+- AMC availability is provisioned per instance/advertiser, not per Ads
+  profile. Amazon's published availability list includes India (Asia Pacific),
+  but a tool call still requires a provisioned AMC instance with advertiser
+  access — the tools do not imply otherwise.
+
+## Amazon Marketing Stream datasets
+
+Marketing Stream subscription management (`POST/GET/PUT /streams/subscriptions`,
+contract: official Ads Postman collection) is the only Stream surface backed by
+an Amazon Ads API endpoint. There is NO official Amazon Ads endpoint for
+dataset discovery (no list-datasets API); third-party references to one must
+not be implemented. The advertiser-facing datasets Amazon documents for
+Marketing Stream include `sp-traffic`, `sp-conversion`, `budget-usage`,
+`sd-traffic`, `sd-conversion`, `sb-traffic`, `sb-conversion`, `sb-clickstream`,
+`sb-rich-media`, `campaigns`, `adgroups`, `ads`, `targets`,
+`sponsored-ads-campaign-diagnostics-recommendations` and
+`sp-budget-recommendations` (source: official Marketing Stream overview +
+reference implementation).
+
+Marketing Stream is push-based: Amazon delivers events to the tenant's SQS or
+Firehose destination. There is no Amazon Ads retrieval endpoint for event
+payloads, so no pull/retrieve MCP tool is wired — event retrieval happens in
+the tenant's own AWS consumer, outside this MCP surface.
+
+## Amazon DSP
+
+No DSP tools are implemented (verified 2026-09-27). DSP API access is gated
+beyond standard Ads API approval: the account needs self-service DSP with
+advertiser consent (managed-service accounts cannot manage campaigns through
+the API), and no exact official DSP campaign-management method + path contract
+was verifiable against Amazon-owned documentation. Amazon announced a DSP
+Commitments API (new `/adsApi/v1/commitments/*` endpoints) via its official
+what's-new channel; it covers publisher commitments only and remains a future
+integration lead, not an implemented tool.

@@ -15,6 +15,9 @@
  *     official unified campaign OpenAPI spec (unified-api-sb.json), the official
  *     advertising.amazon.com announcements, and SDK references cross-checked
  *     against Amazon's published docs.
+ * AMC entries (ads.amc.*) were additionally verified on 2026-09-27 against the
+ * official advertising.amazon.com AMC guides (create-workflow, schedule-workflow,
+ * audience-management-service), including request-body shapes and headers.
  * Path templates keep the code's {parameter} placeholder names; verification used
  * placeholder-name-normalized matching, so structural equality is what matters.
  */
@@ -27,6 +30,17 @@ export const EXPECTED_CONTRACTS: Record<string, ExpectedContract> = {
   "ads.stores.list": { method: "GET", path: "/v2/stores", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" },
   "ads.stores.insights": { method: "POST", path: "/stores/{brandEntityId}/insights", source: "ads: official Ads Postman collection (stores {{brandEntityId}}/insights)" },
   "ads.profiles.list.v2": { method: "GET", path: "/v2/profiles", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" },
+  "ads.amc.createWorkflow": { method: "POST", path: "/amc/reporting/{instanceId}/workflows", source: "ads: advertising.amazon.com official AMC create-workflow guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.listWorkflows": { method: "GET", path: "/amc/reporting/{instanceId}/workflows", source: "ads: advertising.amazon.com official AMC create-workflow guide" },
+  "ads.amc.getWorkflow": { method: "GET", path: "/amc/reporting/{instanceId}/workflows/{workflowId}", source: "ads: advertising.amazon.com official AMC create-workflow guide" },
+  "ads.amc.updateWorkflow": { method: "PUT", path: "/amc/reporting/{instanceId}/workflows/{workflowId}", source: "ads: advertising.amazon.com official AMC create-workflow guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.deleteWorkflow": { method: "DELETE", path: "/amc/reporting/{instanceId}/workflows/{workflowId}", source: "ads: advertising.amazon.com official AMC create-workflow guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.createSchedule": { method: "POST", path: "/amc/reporting/{instanceId}/schedules", source: "ads: advertising.amazon.com official AMC schedule-workflow guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.listSchedules": { method: "GET", path: "/amc/reporting/{instanceId}/schedules", source: "ads: advertising.amazon.com official AMC schedule-workflow guide" },
+  "ads.amc.getSchedule": { method: "GET", path: "/amc/reporting/{instanceId}/schedules/{scheduleId}", source: "ads: advertising.amazon.com official AMC schedule-workflow guide" },
+  "ads.amc.updateSchedule": { method: "PUT", path: "/amc/reporting/{instanceId}/schedules/{scheduleId}", source: "ads: advertising.amazon.com official AMC schedule-workflow guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.getTerms": { method: "GET", path: "/amc/audiences/connections/terms", source: "ads: advertising.amazon.com official AMC audience-management-service guide" },
+  "ads.amc.getAudienceMetadata": { method: "GET", path: "/amc/audiences/metadata/{audienceId}", source: "ads: advertising.amazon.com official AMC audience-management-service guide" },
   "ads.streams.createSubscription": { method: "POST", path: "/streams/subscriptions", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" }, // already asserted in tests/ads-marketing-stream.test.ts
   "ads.streams.listSubscriptions": { method: "GET", path: "/streams/subscriptions", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" },
   "ads.streams.getSubscription": { method: "GET", path: "/streams/subscriptions/{subscriptionId}", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" },
