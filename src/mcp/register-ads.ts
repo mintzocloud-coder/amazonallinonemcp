@@ -258,4 +258,97 @@ export function registerAdsTools(
     return toolResult(await ads.officialMcp.retrieveReport(input.reportIds));
   });
 
+
+  server.registerTool('ads_sp_update_campaign', {
+    description:
+      'Update Sponsored Products campaign name/state/daily budget. Requires a one-time owner approval token scoped to this tool + seller + profileId, then verifies via read-back.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignId: z.union([z.string(),z.number()]),
+      name: z.string().min(1).optional(),
+      state: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      dailyBudget: z.number().positive().optional(),
+      approved: z.literal(true)
+    }).refine(
+      value =>
+        value.name !== undefined ||
+        value.state !== undefined ||
+        value.dailyBudget !== undefined,
+      { message: 'At least one campaign field must be changed' }
+    )
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProductsWrites.updateCampaign(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sp_update_ad_group', {
+    description:
+      'Update Sponsored Products ad-group name/state/default bid. Requires one-time owner approval and read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adGroupId: z.union([z.string(),z.number()]),
+      name: z.string().min(1).optional(),
+      state: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      defaultBid: z.number().positive().optional(),
+      approved: z.literal(true)
+    }).refine(
+      value =>
+        value.name !== undefined ||
+        value.state !== undefined ||
+        value.defaultBid !== undefined,
+      { message: 'At least one ad-group field must be changed' }
+    )
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProductsWrites.updateAdGroup(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sp_update_keyword', {
+    description:
+      'Update Sponsored Products keyword state/bid. Requires one-time owner approval and read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      keywordId: z.union([z.string(),z.number()]),
+      state: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      bid: z.number().positive().optional(),
+      approved: z.literal(true)
+    }).refine(
+      value => value.state !== undefined || value.bid !== undefined,
+      { message: 'At least one keyword field must be changed' }
+    )
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProductsWrites.updateKeyword(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sp_create_keyword', {
+    description:
+      'Create a Sponsored Products keyword. Requires one-time owner approval, persistent idempotency, and read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignId: z.union([z.string(),z.number()]),
+      adGroupId: z.union([z.string(),z.number()]),
+      keywordText: z.string().min(1),
+      matchType: z.enum(['EXACT','PHRASE','BROAD']),
+      bid: z.number().positive().optional(),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      approved: z.literal(true)
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProductsWrites.createKeyword(
+      input.profileId,
+      input
+    ));
+  });
+
 }
