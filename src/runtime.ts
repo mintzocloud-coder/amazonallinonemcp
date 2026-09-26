@@ -1,4 +1,5 @@
 import { LwaTokenManager } from './auth/lwa.js';
+import { requireAmazonSession, type AuthenticatedAmazonSession } from './auth/context.js';
 import { AmazonClient } from './core/amazon-client.js';
 import { MemoryJobStore } from './jobs/job-store.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
@@ -28,24 +29,38 @@ import { FbaInboundEligibilityService } from './domains/fba-inbound-eligibility.
 import { MessagingService } from './domains/messaging.js';
 import { FulfillmentOutboundService } from './domains/fulfillment-outbound.js';
 import { AplusService } from './domains/aplus.js';
+import { Invoices2026Service } from './domains/invoices-2026.js';
+import { SolicitationsService } from './domains/solicitations.js';
 
-export function createRuntime(env = process.env) {
+export interface RuntimeAppConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export function appConfigFromEnv(env = process.env): RuntimeAppConfig {
   const clientId = env.LWA_CLIENT_ID;
   const clientSecret = env.LWA_CLIENT_SECRET;
-  const refreshToken = env.LWA_REFRESH_TOKEN;
-  const sellerId = env.SELLER_ID;
-
-  if (!clientId || !clientSecret || !refreshToken || !sellerId) {
-    throw new Error(
-      'LWA_CLIENT_ID, LWA_CLIENT_SECRET, LWA_REFRESH_TOKEN and SELLER_ID are required'
-    );
+  if (!clientId || !clientSecret) {
+    throw new Error('LWA_CLIENT_ID and LWA_CLIENT_SECRET are required');
   }
+  return { clientId, clientSecret };
+}
 
-  const tokenManager = new LwaTokenManager({ clientId, clientSecret, refreshToken });
+export function createRuntimeForSession(
+  session: AuthenticatedAmazonSession,
+  app = appConfigFromEnv()
+) {
+  const tokenManager = new LwaTokenManager({
+    clientId: app.clientId,
+    clientSecret: app.clientSecret,
+    refreshToken: session.refreshToken
+  });
   const client = new AmazonClient(tokenManager);
   const jobs = new MemoryJobStore();
+  const sellerId = session.sellerId;
 
   return {
+    session,
     orders: new OrdersV2026(client),
     finances: new FinancesV2024(client),
     listings: new ListingsService(client, sellerId),
@@ -73,6 +88,33 @@ export function createRuntime(env = process.env) {
     messaging: new MessagingService(client),
     fulfillmentOutbound: new FulfillmentOutboundService(client),
     aplus: new AplusService(client),
+    invoices: new Invoices2026Service(client),
+    solicitations: new SolicitationsService(client),
     jobs
   };
+}
+
+export type AmazonRuntime = ReturnType<typeof createRuntimeForSession>;
+
+export function runtimeForCurrentSession(): AmazonRuntime {
+  return createRuntimeForSession(requireAmazonSession());
+}
+
+export function createLocalRuntime(env = process.env): AmazonRuntime {
+  const refreshToken = env.LWA_REFRESH_TOKEN;
+  const sellerId = env.SELLER_ID;
+  const defaultMarketplaceId = env.DEFAULT_MARKETPLACE_ID || 'ATVPDKIKX0DER';
+
+  if (!refreshToken || !sellerId) {
+    throw new Error(
+      'Local stdio mode requires LWA_REFRESH_TOKEN and SELLER_ID. Remote mode uses Seller Central OAuth instead.'
+    );
+  }
+
+  return createRuntimeForSession({
+    sellerId,
+    refreshToken,
+    marketplaceIds: [defaultMarketplaceId],
+    selectedMarketplaceId: defaultMarketplaceId
+  }, appConfigFromEnv(env));
 }
