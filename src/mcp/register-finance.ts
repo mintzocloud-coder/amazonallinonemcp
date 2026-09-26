@@ -77,4 +77,9 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
     description:'Get report document metadata/download URL after report completion.',
     inputSchema:z.object({marketplaceId:z.string().min(1),documentId:z.string().min(1)})
   },async input=>toolResult(await runtime().reports.document(input.marketplaceId,input.documentId)));
+  server.registerTool('get_report_job',{
+    description:'Get durable local job state for a previously started report; scoped to the authenticated seller.',
+    inputSchema:z.object({jobId:z.string().uuid()})
+  },async input=>toolResult(await runtime().reports.job(input.jobId)));
+
 }
