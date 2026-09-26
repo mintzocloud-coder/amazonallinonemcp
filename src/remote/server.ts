@@ -1,0 +1,181 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { Request, Response } from 'express';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
+import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
+import { createMcpServer } from '../server.js';
+import { runtimeForCurrentSession, appConfigFromEnv } from '../runtime.js';
+import { withAmazonSession } from '../auth/context.js';
+import { PersistentOAuthStore, type AmazonOAuthTokens } from '../auth/persistent-oauth-store.js';
+import { SellerCentralOAuthProvider } from '../auth/oauth-provider.js';
+import { endpointForMarketplace } from '../core/marketplaces.js';
+
+const transports=new Map<string,StreamableHTTPServerTransport>();
+
+function encryptionKey(env:NodeJS.ProcessEnv):Buffer {
+  const raw=env.TOKEN_ENCRYPTION_KEY;
+  if(!raw)throw new Error('TOKEN_ENCRYPTION_KEY is required in remote mode');
+  if(/^[0-9a-f]{64}$/i.test(raw))return Buffer.from(raw,'hex');
+  const b64=Buffer.from(raw,'base64');
+  if(b64.length===32)return b64;
+  throw new Error('TOKEN_ENCRYPTION_KEY must be 32 bytes encoded as 64 hex chars or base64');
+}
+
+async function enrichAmazonTokens(
+  tokens:AmazonOAuthTokens,
+  env:NodeJS.ProcessEnv
+):Promise<AmazonOAuthTokens> {
+  if(!tokens.sellerId)throw new Error('Seller Central did not provide selling_partner_id');
+  const bootstrap=env.SP_API_BOOTSTRAP_MARKETPLACE_ID || env.DEFAULT_MARKETPLACE_ID || 'ATVPDKIKX0DER';
+  const url=new URL('/sellers/v1/marketplaceParticipations',endpointForMarketplace(bootstrap));
+  const response=await fetch(url,{
+    headers:{
+      'x-amz-access-token':tokens.accessToken,
+      'user-agent':'amazonallinonemcp/0.2.0 (Language=TypeScript)'
+    }
+  });
+  if(!response.ok)throw new Error(`Unable to resolve marketplace participations: ${response.status}`);
+  const data=await response.json() as {
+    payload?:Array<{marketplace?:{id?:string};participation?:{isParticipating?:boolean}}>
+  };
+  const marketplaceIds=(data.payload??[])
+    .filter(x=>x.participation?.isParticipating!==false)
+    .map(x=>x.marketplace?.id)
+    .filter((x):x is string=>Boolean(x));
+  return {...tokens,marketplaceIds};
+}
+
+export async function startRemoteServer(env=process.env):Promise<Server> {
+  const publicRaw=env.MCP_SERVER_URL;
+  if(!publicRaw)throw new Error('MCP_SERVER_URL is required for remote mode');
+  const publicUrl=new URL(publicRaw);
+  if(publicUrl.protocol!=='https:' && publicUrl.hostname!=='localhost' && publicUrl.hostname!=='127.0.0.1'){
+    throw new Error('Remote MCP requires HTTPS except on localhost');
+  }
+
+  const appConfig=appConfigFromEnv(env);
+  const redirectUri=env.LWA_REDIRECT_URI || new URL('/oauth/amazon/callback',publicUrl.origin).href;
+  const store=await PersistentOAuthStore.open(
+    env.OAUTH_STORE_PATH || '.data/oauth-store.enc',
+    encryptionKey(env)
+  );
+  const provider=new SellerCentralOAuthProvider({
+    clientId:appConfig.clientId,
+    clientSecret:appConfig.clientSecret,
+    applicationId:env.SP_API_APPLICATION_ID || appConfig.clientId,
+    redirectUri,
+    consentUrl:env.SELLER_CENTRAL_CONSENT_URL,
+    enrich:tokens=>enrichAmazonTokens(tokens,env)
+  },store);
+
+  const issuerUrl=new URL(publicUrl.origin);
+  const mcpUrl=publicUrl.pathname && publicUrl.pathname!=='/'
+    ? publicUrl
+    : new URL('/mcp',issuerUrl);
+
+  const {mcpAuthRouter,getOAuthProtectedResourceMetadataUrl}=await import(
+    '@modelcontextprotocol/sdk/server/auth/router.js'
+  );
+
+  const app=createMcpExpressApp({
+    host:env.MCP_HTTP_HOST || '127.0.0.1',
+    allowedHosts:[
+      publicUrl.hostname,
+      'localhost',
+      '127.0.0.1',
+      ...(env.MCP_ALLOWED_HOSTS?.split(',').map(x=>x.trim()).filter(Boolean)??[])
+    ]
+  });
+
+  app.use(mcpAuthRouter({
+    provider,
+    issuerUrl,
+    baseUrl:issuerUrl,
+    resourceServerUrl:mcpUrl,
+    resourceName:'amazonallinonemcp',
+    scopesSupported:['mcp:tools']
+  }));
+
+  app.get(new URL(redirectUri).pathname,(req,res)=>{
+    void provider.handleAmazonCallback(req,res);
+  });
+
+  const auth=requireBearerAuth({
+    verifier:provider,
+    requiredScopes:[],
+    resourceMetadataUrl:getOAuthProtectedResourceMetadataUrl(mcpUrl)
+  });
+
+  const sessionHandler=(handler:(req:Request,res:Response)=>Promise<void>)=>
+    (req:Request,res:Response):void=>{
+      void (async()=>{
+        const authInfo=req.auth as AuthInfo|undefined;
+        if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
+        const record=store.getAccess(authInfo.token);
+        if(!record?.amazon.sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
+        await withAmazonSession({
+          sellerId:record.amazon.sellerId,
+          refreshToken:record.amazon.refreshToken,
+          marketplaceIds:record.amazon.marketplaceIds??[],
+          selectedMarketplaceId:record.amazon.marketplaceIds?.[0]
+        },()=>handler(req,res));
+      })().catch(error=>{
+        if(!res.headersSent)res.status(500).json({
+          jsonrpc:'2.0',
+          error:{code:-32603,message:error instanceof Error?error.message:String(error)},
+          id:null
+        });
+      });
+    };
+
+  app.get('/health',(_req,res)=>res.json({
+    status:'ok',server:'amazonallinonemcp',version:'0.2.0',transport:'streamable-http'
+  }));
+
+  app.post('/mcp',auth,sessionHandler(async(req,res)=>{
+    const sessionId=req.headers['mcp-session-id'] as string|undefined;
+    if(sessionId && transports.has(sessionId)){
+      await transports.get(sessionId)!.handleRequest(req,res,req.body);
+      return;
+    }
+    if(!sessionId && isInitializeRequest(req.body)){
+      const transport=new StreamableHTTPServerTransport({
+        sessionIdGenerator:()=>randomUUID(),
+        onsessioninitialized:id=>transports.set(id,transport)
+      });
+      transport.onclose=()=>{
+        if(transport.sessionId)transports.delete(transport.sessionId);
+      };
+      const server=createMcpServer(runtimeForCurrentSession);
+      await server.connect(transport);
+      await transport.handleRequest(req,res,req.body);
+      return;
+    }
+    res.status(400).json({
+      jsonrpc:'2.0',error:{code:-32000,message:'Missing or invalid MCP session'},id:null
+    });
+  }));
+
+  app.get('/mcp',auth,sessionHandler(async(req,res)=>{
+    const id=req.headers['mcp-session-id'] as string|undefined;
+    if(!id||!transports.has(id)){res.status(400).send('Invalid MCP session');return;}
+    await transports.get(id)!.handleRequest(req,res);
+  }));
+
+  app.delete('/mcp',auth,sessionHandler(async(req,res)=>{
+    const id=req.headers['mcp-session-id'] as string|undefined;
+    if(!id||!transports.has(id)){res.status(400).send('Invalid MCP session');return;}
+    await transports.get(id)!.handleRequest(req,res);
+  }));
+
+  const port=Number(env.MCP_HTTP_PORT || 3000);
+  const host=env.MCP_HTTP_HOST || '127.0.0.1';
+  return await new Promise<Server>((resolve,reject)=>{
+    const server=app.listen(port,host);
+    server.once('listening',()=>resolve(server));
+    server.once('error',reject);
+  });
+}
