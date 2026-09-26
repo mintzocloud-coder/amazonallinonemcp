@@ -101,7 +101,7 @@ Remaining:
 - [ ] Run Ads integration tests with the target Ads profiles
 - [ ] Verify notification SQS IAM policy and delivery in the deployment account
 - [ ] Verify owner approval issuance/consumption through the real MCP client
-- [ ] Verify restore procedure for encrypted persistent state
+- [x] Verify restore procedure for encrypted persistent state
 - [ ] Add distributed Postgres/Redis/KMS adapters before active-active replicas
 - [x] Add a dependency lockfile/reproducible dependency install before release
       tagging
