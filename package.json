@@ -3,7 +3,9 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -14,7 +16,8 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "express": "^5.1.0",
-    "zod": "^3.25.0"
+    "zod": "^3.25.0",
+    "@aws-sdk/client-sqs": "^3.1140.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
