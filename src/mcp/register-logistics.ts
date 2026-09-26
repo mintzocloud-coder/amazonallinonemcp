@@ -195,7 +195,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   server.registerTool('update_inbound_tracking',{
     description:'Update shipment tracking details. Requires approved=true.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown(),approved:z.literal(true)
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),body:fbaTrackingDetailsBodySchema,approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().fbaInbound.updateShipmentTrackingDetails(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved)));
 
@@ -364,7 +364,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Direct-purchase an Amazon Shipping v2 shipment. Requires one-time owner approval. Supports Amazon idempotency key and locale headers.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:shippingDirectPurchaseBodySchema,
       shippingBusinessId:z.string().optional(),
       idempotencyKey:z.string().min(1).max(128).optional(),
       locale:z.string().min(2).max(20).optional(),
