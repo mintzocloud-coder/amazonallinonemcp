@@ -5,6 +5,7 @@ import { AmazonClient } from './core/amazon-client.js';
 import { FileAuditStore } from './core/audit.js';
 import { FileIdempotencyStore } from './core/idempotency.js';
 import { FileJobStore } from './jobs/job-store.js';
+import { AmazonAsyncJobsService } from './jobs/amazon-async-service.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
 import { ListingsService } from './domains/listings.js';
@@ -96,6 +97,8 @@ export function createRuntimeForSession(
     mutationIdempotency
   );
   const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
+  const dataKiosk = new DataKioskService(client);
+  const feeds = new ListingsFeedService(client);
   const notificationEventStore = new FileEventStore(
     process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json'
   );
@@ -105,13 +108,13 @@ export function createRuntimeForSession(
     orders: new OrdersV2026(client),
     finances: new FinancesV2024(client),
     listings: new ListingsService(client, sellerId),
-    feeds: new ListingsFeedService(client),
+    feeds,
     sellers: new SellersService(client),
     catalog: new CatalogService(client),
     productTypes: new ProductTypesService(client, sellerId),
     restrictions: new ListingRestrictionsService(client, sellerId),
     inventory: new InventoryService(client),
-    dataKiosk: new DataKioskService(client),
+    dataKiosk,
     pricing: new PricingService(client),
     fees: new ProductFeesService(client),
     sales: new SalesService(client),
@@ -137,6 +140,7 @@ export function createRuntimeForSession(
     solicitations: new SolicitationsService(client),
     restrictedDataTokens: new RestrictedDataTokenBroker(client),
     notificationEvents: new NotificationEventsService(notificationEventStore, sellerId),
+    asyncJobs: new AmazonAsyncJobsService(jobs, sellerId, dataKiosk, feeds),
     jobs
   };
 }
