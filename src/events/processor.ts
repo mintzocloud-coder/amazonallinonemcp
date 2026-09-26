@@ -1,5 +1,4 @@
-import type { NotificationEventRecord } from './store.js';
-import { FileEventStore } from './store.js';
+import type { NotificationEventRecord, NotificationEventStore } from './store.js';
 
 export type NotificationHandler=(
   record:NotificationEventRecord
@@ -7,21 +6,14 @@ export type NotificationHandler=(
 
 export class NotificationProcessor {
   constructor(
-    private readonly store:FileEventStore,
+    private readonly store:NotificationEventStore,
     private readonly handlers:Map<string,NotificationHandler>,
     private readonly maxAttempts=5
   ) {}
 
   async processNext(sellerId:string):Promise<NotificationEventRecord|undefined> {
-    const record=await this.store.nextPending(sellerId);
+    const record=await this.store.claimNext(sellerId);
     if(!record)return undefined;
-
-    await this.store.mark(record.id,sellerId,{
-      status:'processing',
-      attempts:record.attempts+1,
-      lastError:undefined,
-      nextAttemptAt:undefined
-    });
 
     const handler=
       this.handlers.get(record.event.notificationType) ??
@@ -29,7 +21,7 @@ export class NotificationProcessor {
     if(!handler){
       return this.store.mark(record.id,sellerId,{
         status:'pending',
-        attempts:record.attempts,
+        attempts:Math.max(0,record.attempts-1),
         lastError:`No handler registered for ${record.event.notificationType}`,
         nextAttemptAt:new Date(Date.now()+5*60_000).toISOString()
       });
@@ -42,7 +34,7 @@ export class NotificationProcessor {
         lastError:undefined
       });
     }catch(error){
-      const attempts=record.attempts+1;
+      const attempts=record.attempts;
       if(attempts>=this.maxAttempts){
         return this.store.mark(record.id,sellerId,{
           status:'dead-letter',
