@@ -80,6 +80,54 @@ The built-in file stores are designed for a single active server process. Do not
 run multiple replicas against the same mounted files. A distributed persistence
 adapter is required before active-active scaling.
 
+## Distributed / active-active state
+
+Use `STATE_BACKEND=distributed` before running more than one active server
+replica. The distributed mode requires:
+
+- `POSTGRES_URL` for shared encrypted OAuth, Ads, jobs and notification state,
+  plus append-only audit/evidence records;
+- `REDIS_URL` for atomic mutation reservations, approval replay prevention and
+  shared SP-API/Ads rate-limit buckets;
+- `STATE_KMS_KEY_ID` for the AWS KMS key that protects the shared AES-256
+  envelope data key;
+- optional `STATE_KMS_REGION` (otherwise `AWS_REGION` is used).
+
+The service creates its required PostgreSQL tables on startup. The database
+identity therefore needs schema/table/index creation permission for the initial
+rollout and normal read/write permission afterward.
+
+The KMS workload identity needs `kms:GenerateDataKey` and `kms:Decrypt` on
+the configured KMS key. On first startup, one replica generates an AES-256 data
+key and stores only its KMS ciphertext in PostgreSQL. Concurrent first replicas
+race through a unique metadata key; losers discard their generated plaintext
+and decrypt the winning ciphertext. Plaintext state keys exist only in process
+memory.
+
+Redis should be deployed with authentication/TLS as appropriate and persistence
+enabled for production. Approval replay keys and mutation reservations are
+security state, not just a cache.
+
+Notification processors use PostgreSQL row locks with `SKIP LOCKED`, so a
+notification is claimed by only one replica. OAuth pending/code grants and
+refresh-token rotation are also consumed atomically across replicas.
+
+MCP Streamable HTTP transports remain process-local. When multiple replicas are
+behind a load balancer, enable session affinity using `Mcp-Session-Id`; shared
+persistence does not make an established transport session portable between
+replicas.
+
+Recommended rollout order:
+
+1. provision PostgreSQL, Redis and KMS with private network access;
+2. back up the current file-state deployment and keep its encryption key;
+3. set `STATE_BACKEND=distributed` plus the three required backend variables;
+4. start one replica and verify `/ready`, OAuth, Ads linkage, jobs and
+   notifications;
+5. only then add replicas with load-balancer session affinity;
+6. keep write traffic gated by the existing one-time owner approvals during the
+   rollout.
+
 ## Owner approvals
 
 Production writes require a short-lived, one-time approval token.
