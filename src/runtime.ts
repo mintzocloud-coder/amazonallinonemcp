@@ -40,6 +40,7 @@ import { SolicitationsService } from './domains/solicitations.js';
 import { ProductFeesService } from './domains/product-fees.js';
 import { CustomerFeedbackService } from './domains/customer-feedback.js';
 import { MerchantFulfillmentService } from './domains/merchant-fulfillment.js';
+import { AesGcmEnvelope, decodeEncryptionKey } from './security/encrypted-store.js';
 import { ServicesService } from './domains/services.js';
 import { FileEventStore } from './events/store.js';
 import { NotificationEventsService } from './events/service.js';
@@ -98,13 +99,20 @@ export function createRuntimeForSession(
     sellerScope,
     mutationIdempotency
   );
-  const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
+  const stateEnvelope=process.env.TOKEN_ENCRYPTION_KEY
+    ? new AesGcmEnvelope(decodeEncryptionKey(process.env.TOKEN_ENCRYPTION_KEY))
+    : undefined;
+  const jobs = new FileJobStore(
+    process.env.JOB_STORE_PATH || '.data/jobs.json',
+    stateEnvelope
+  );
   const messaging = new MessagingService(client);
   const uploads = new UploadsService(client);
   const dataKiosk = new DataKioskService(client);
   const feeds = new ListingsFeedService(client);
   const notificationEventStore = new FileEventStore(
-    process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json'
+    process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json',
+    stateEnvelope
   );
 
   return {
