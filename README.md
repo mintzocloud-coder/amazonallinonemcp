@@ -44,3 +44,14 @@ Long-running work
 Active build. Do not use against a production Seller Central account until the safety gates, credentials, and sandbox/integration tests are configured and verified.
 
 See `docs/ARCHITECTURE.md`, `docs/API-COVERAGE.md`, and `docs/SECURITY.md`.
+
+## Agent Skills
+
+This repo ships [Agent Skills](https://modelcontextprotocol.io/docs/develop/build-with-skills) (`skills/*/SKILL.md`) — workflow knowledge that teaches AI agents *when and how* to use these MCP tools, complementing the tool schemas (which describe *what* each tool does):
+
+| Skill | Purpose |
+|---|---|
+| `amazon-seller-ops` | Daily seller operations: inventory, orders, listings, pricing, FBA, ads. Read → analyze → recommend → approve → execute. |
+| `competitor-research` | Legal competitor intelligence (`competitor_*` tools): current BSR, Featured Offer signals, offer counts, prospective history. Explicitly does **not** claim keyword rank at scale or review velocity — those return "unavailable" honestly. |
+
+Skills follow the open Agent Skills format (YAML frontmatter `name` + `description`, kebab-case names matching directory names, progressive disclosure). `tests/skills.test.ts` validates the format on every run.
