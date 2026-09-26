@@ -7,6 +7,14 @@ import {
   updateSupplySourceBodySchema,
   updateSupplySourceStatusSchema
 } from './schemas/supply-sources.js';
+import {
+  externalShipmentAcknowledgementBodySchema,
+  externalPackagesBodySchema,
+  externalPackageBodySchema,
+  externalPackageDeliveryStatusBodySchema,
+  externalBatchInventoryBodySchema,
+  externalShipLabelsBodySchema
+} from './schemas/external-fulfillment.js';
 import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
@@ -368,19 +376,44 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().externalFulfillment.getShipment(input.marketplaceId,input.shipmentId)));
 
   server.registerTool('external_fulfillment_process_shipment',{
-    description:'Process an External Fulfillment shipment. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().externalFulfillment.processShipment(input.marketplaceId,input.shipmentId,input.body,input.approved)));
+    description:'Confirm or reject an External Fulfillment shipment. Requires one-time owner approval and returns read-back verification evidence.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      operation:z.enum(['CONFIRM','REJECT']),
+      body:externalShipmentAcknowledgementBodySchema.optional(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.processShipment(
+    input.marketplaceId,
+    input.shipmentId,
+    input.operation,
+    input.body,
+    input.approved
+  )));
 
   server.registerTool('external_fulfillment_create_packages',{
-    description:'Create External Fulfillment shipment packages. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().externalFulfillment.createPackages(input.marketplaceId,input.shipmentId,input.body,input.approved)));
+    description:'Create External Fulfillment shipment packages. Requires one-time owner approval and read-back verification.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:externalPackagesBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.createPackages(
+    input.marketplaceId,input.shipmentId,input.body,input.approved
+  )));
 
   server.registerTool('external_fulfillment_batch_inventory',{
-    description:'Retrieve External Fulfillment inventory in batch.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
-  },async input=>toolResult(await runtime().externalFulfillment.batchInventory(input.marketplaceId,input.body)));
+    description:'Run External Fulfillment batch inventory requests. Because a batch may update inventory, a one-time owner approval is always required; result is marked pending when no single authoritative batch read-back exists.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:externalBatchInventoryBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.batchInventory(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('external_fulfillment_list_returns',{
     description:'List External Fulfillment returns.',
@@ -616,7 +649,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
       packageId:z.string().min(1),
-      body:z.unknown(),
+      body:externalPackageBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().externalFulfillment.updatePackage(
@@ -629,7 +662,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
       packageId:z.string().min(1),
-      body:z.unknown(),
+      body:externalPackageDeliveryStatusBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().externalFulfillment.updatePackageStatus(
@@ -648,14 +681,35 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   )));
 
   server.registerTool('external_fulfillment_generate_invoice',{
-    description:'Generate an External Fulfillment invoice. Requires one-time owner approval.',
+    description:'Generate an External Fulfillment invoice. Official operation is bodyless; requires one-time owner approval and verifies invoice retrieval.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
-      body:z.unknown(),
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().externalFulfillment.generateInvoice(
+    input.marketplaceId,input.shipmentId,input.approved
+  )));
+
+  server.registerTool('external_fulfillment_retrieve_invoice',{
+    description:'Retrieve the current External Fulfillment invoice for a shipment.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.retrieveInvoice(
+    input.marketplaceId,input.shipmentId
+  )));
+
+  server.registerTool('external_fulfillment_generate_ship_labels',{
+    description:'Generate External Fulfillment shipping labels for selected packages. Requires one-time owner approval and shipment-status read-back evidence.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:externalShipLabelsBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.generateShipLabels(
     input.marketplaceId,input.shipmentId,input.body,input.approved
   )));
 
