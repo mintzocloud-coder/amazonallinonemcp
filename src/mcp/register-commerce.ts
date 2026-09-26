@@ -2,6 +2,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
 import { toolResult } from './result.js';
+import {
+  feesEstimateRequestSchema,
+  feesEstimateBatchSchema
+} from './schemas/product-fees.js';
 
 export function registerCommerceTools(server:McpServer,runtime:()=>AmazonRuntime):void {
   const included=z.array(z.enum([
@@ -57,17 +61,17 @@ export function registerCommerceTools(server:McpServer,runtime:()=>AmazonRuntime
 
   server.registerTool('estimate_fees_for_sku',{
     description:'Get Product Fees API estimate for a seller SKU.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),sku:z.string().min(1),body:z.unknown()})
+    inputSchema:z.object({marketplaceId:z.string().min(1),sku:z.string().min(1),body:feesEstimateRequestSchema})
   },async input=>toolResult(await runtime().fees.forSku(input.marketplaceId,input.sku,input.body)));
 
   server.registerTool('estimate_fees_for_asin',{
     description:'Get Product Fees API estimate for an ASIN.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),asin:z.string().min(1),body:z.unknown()})
+    inputSchema:z.object({marketplaceId:z.string().min(1),asin:z.string().min(1),body:feesEstimateRequestSchema})
   },async input=>toolResult(await runtime().fees.forAsin(input.marketplaceId,input.asin,input.body)));
 
   server.registerTool('estimate_fees_batch',{
     description:'Batch Product Fees API estimates.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:feesEstimateBatchSchema})
   },async input=>toolResult(await runtime().fees.batch(input.marketplaceId,input.body)));
 
   server.registerTool('get_item_review_topics',{
