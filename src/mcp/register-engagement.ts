@@ -9,6 +9,9 @@ import {
 import {
   notificationDestinationBodySchema
 } from './schemas/notifications.js';
+import {
+  messagingGenericBodySchema
+} from '../domains/messaging-contracts.js';
 
 export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRuntime):void {
   server.registerTool('get_messaging_actions',{
@@ -19,7 +22,10 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   server.registerTool('send_messaging_action',{
     description:'Execute an Amazon-provided Messaging API action href. Requires approved=true.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),actionHref:z.string().min(1),body:z.unknown(),approved:z.literal(true)
+      marketplaceId:z.string().min(1),
+      actionHref:z.string().min(1),
+      body:messagingGenericBodySchema,
+      approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().messaging.sendAllowedAction(input.marketplaceId,input.actionHref,input.body,input.approved)));
 
