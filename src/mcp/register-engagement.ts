@@ -205,4 +205,83 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     input.approved
   )));
 
+
+  server.registerTool('get_aplus_content',{
+    description:'Get an A+ Content document by content reference key.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      contentReferenceKey:z.string().min(1),
+      includedDataSet:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().aplus.get(
+    input.marketplaceId,
+    input.contentReferenceKey,
+    input.includedDataSet
+  )));
+
+  server.registerTool('update_aplus_content',{
+    description:'Update an A+ Content document. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      contentReferenceKey:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().aplus.update(
+    input.marketplaceId,input.contentReferenceKey,input.body,input.approved
+  )));
+
+  server.registerTool('set_aplus_asins',{
+    description:'Set ASIN relations for an A+ Content document. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      contentReferenceKey:z.string().min(1),
+      asinSet:z.array(z.string().min(1)).min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().aplus.setAsins(
+    input.marketplaceId,input.contentReferenceKey,input.asinSet,input.approved
+  )));
+
+  server.registerTool('submit_aplus_approval',{
+    description:'Submit A+ Content for Amazon approval. High-risk write; requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      contentReferenceKey:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().aplus.submitApproval(
+    input.marketplaceId,input.contentReferenceKey,input.approved
+  )));
+
+  server.registerTool('get_data_kiosk_query',{
+    description:'Get one Data Kiosk query by Amazon queryId.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      queryId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().dataKiosk.get(
+    input.marketplaceId,input.queryId
+  )));
+
+  server.registerTool('list_data_kiosk_queries',{
+    description:'List Data Kiosk queries.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().dataKiosk.list(
+    input.marketplaceId,input.paginationToken
+  )));
+
+  server.registerTool('get_replenishment_partner_metrics',{
+    description:'Get Subscribe & Save/Replenishment selling-partner metrics.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown()
+    })
+  },async input=>toolResult(await runtime().replenishment.getSellingPartnerMetrics(
+    input.marketplaceId,input.body
+  )));
+
 }
