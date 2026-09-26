@@ -139,7 +139,7 @@ export class MessagingAttachmentService {
       attachments:uploaded
     };
 
-    const result=await this.messaging.sendAllowedAction(
+    const result=await this.messaging.sendAttachmentAction(
       marketplaceId,
       discovered.pathname + discovered.search,
       body,
