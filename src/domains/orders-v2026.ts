@@ -1,0 +1,66 @@
+import type { AmazonClient } from '../core/amazon-client.js';
+import type { OperationDescriptor } from '../core/types.js';
+
+const SEARCH: OperationDescriptor = {
+  id: 'orders.searchOrders.v2026-01-01',
+  method: 'GET',
+  path: '/orders/2026-01-01/orders',
+  risk: 'read',
+  defaultRatePerSecond: 0.0167,
+  defaultBurst: 20
+};
+
+const GET: OperationDescriptor = {
+  id: 'orders.getOrder.v2026-01-01',
+  method: 'GET',
+  path: '/orders/2026-01-01/orders/{orderId}',
+  risk: 'read',
+  defaultRatePerSecond: 0.5,
+  defaultBurst: 30
+};
+
+export type IncludedOrderData =
+  | 'BUYER'
+  | 'RECIPIENT'
+  | 'FULFILLMENT'
+  | 'PROCEEDS'
+  | 'EXPENSE'
+  | 'PROMOTION'
+  | 'CANCELLATION'
+  | 'PACKAGES'
+  | 'TAX'
+  | 'PAYMENT';
+
+export class OrdersV2026 {
+  constructor(private readonly client: AmazonClient) {}
+
+  search(marketplaceId: string, input: {
+    createdAfter?: string;
+    createdBefore?: string;
+    lastUpdatedAfter?: string;
+    lastUpdatedBefore?: string;
+    paginationToken?: string;
+    maxResultsPerPage?: number;
+    includedData?: IncludedOrderData[];
+  }) {
+    return this.client.request(SEARCH, marketplaceId, {
+      query: {
+        marketplaceIds: marketplaceId,
+        createdAfter: input.createdAfter,
+        createdBefore: input.createdBefore,
+        lastUpdatedAfter: input.lastUpdatedAfter,
+        lastUpdatedBefore: input.lastUpdatedBefore,
+        paginationToken: input.paginationToken,
+        maxResultsPerPage: input.maxResultsPerPage,
+        includedData: input.includedData?.join(',')
+      }
+    });
+  }
+
+  get(marketplaceId: string, orderId: string, includedData: IncludedOrderData[] = []) {
+    const op = { ...GET, path: GET.path.replace('{orderId}', encodeURIComponent(orderId)) };
+    return this.client.request(op, marketplaceId, {
+      query: { includedData: includedData.length ? includedData.join(',') : undefined }
+    });
+  }
+}
