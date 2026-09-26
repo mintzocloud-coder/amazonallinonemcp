@@ -21,9 +21,7 @@ describe.skipIf(!enabled)('Amazon SP-API integration smoke',()=>{
     if(!marketplaceId)throw new Error('DEFAULT_MARKETPLACE_ID is required');
 
     const runtime=createLocalRuntime(process.env);
-    const result=await runtime.inventory.getSummaries(marketplaceId,{
-      sellerSkus:[]
-    });
+    const result=await runtime.inventory.getSummaries(marketplaceId);
 
     expect(result).toBeTruthy();
   });
