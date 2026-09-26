@@ -147,9 +147,10 @@ Amazon-owned mutation contract is verified. See
 - Extend Sponsored Display / display-ads beyond the verified current-contract
   subset only when Amazon-owned update/archive and seller-specific creative
   contracts are available
-- The remaining eight `z.unknown()` MCP schema uses are reviewed dynamic
-  contracts (Product Type/JSON Listings Feed, notification filters and
-  Amazon-owned Ads MCP/report payloads); CI rejects new unreviewed uses
+- The remaining nine `z.unknown()` MCP schema uses are reviewed dynamic
+  contracts (Product Type/JSON Listings Feed, notification filters,
+  rate-specific Shipping v2 additional inputs, and Amazon-owned Ads MCP/report
+  payloads); CI rejects new unreviewed uses
 - Finish authoritative postcondition/read-back coverage for the few remaining
   consequential writes where Amazon exposes a reliable read/status operation
 - Live sandbox/integration certification for the exact target seller account,
