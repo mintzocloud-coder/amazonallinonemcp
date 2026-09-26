@@ -4,12 +4,23 @@ import { dirname } from 'node:path';
 export interface IdempotencyStore {
   get(key: string): Promise<unknown | undefined>;
   set(key: string, value: unknown): Promise<void>;
+  reserve?(key:string,value:unknown):Promise<boolean>;
+  delete?(key:string):Promise<void>;
 }
 
 export class MemoryIdempotencyStore implements IdempotencyStore {
   private readonly values = new Map<string, unknown>();
   async get(key: string) { return this.values.get(key); }
   async set(key: string, value: unknown) { this.values.set(key, value); }
+  async reserve(key:string,value:unknown):Promise<boolean> {
+    const current=this.values.get(key) as {expiresAt?:number}|undefined;
+    if(current && (current.expiresAt??Infinity)>Date.now())return false;
+    this.values.set(key,value);
+    return true;
+  }
+  async delete(key:string):Promise<void> {
+    this.values.delete(key);
+  }
 }
 
 interface FileRecord {
@@ -42,6 +53,17 @@ export class FileIdempotencyStore implements IdempotencyStore {
     return undefined;
   }
 
+  async reserve(key:string,value:unknown):Promise<boolean> {
+    const current=await this.get(key) as {expiresAt?:number}|undefined;
+    if(current && (current.expiresAt??Infinity)>Date.now())return false;
+    await this.set(key,value);
+    return true;
+  }
+
+  async delete(key:string):Promise<void> {
+    await this.set(key,undefined);
+  }
+
   async set(key: string, value: unknown): Promise<void> {
     await mkdir(dirname(this.filePath), { recursive: true });
     const record: FileRecord = {
@@ -58,7 +80,7 @@ export class FileIdempotencyStore implements IdempotencyStore {
 }
 
 export interface MutationIdempotencyRecord {
-  state: 'completed' | 'ambiguous';
+  state: 'inflight' | 'completed' | 'ambiguous';
   expiresAt: number;
   responseDigest?: string;
   error?: string;
