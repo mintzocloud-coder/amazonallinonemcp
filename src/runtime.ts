@@ -1,4 +1,4 @@
-import { LwaTokenManager } from './auth/lwa.js';
+import { GrantlessLwaTokenManager, LwaTokenManager } from './auth/lwa.js';
 import { requireAmazonSession, type AuthenticatedAmazonSession } from './auth/context.js';
 import { RestrictedDataTokenBroker } from './auth/restricted-data-token.js';
 import { AmazonClient } from './core/amazon-client.js';
@@ -18,6 +18,7 @@ import { SalesService } from './domains/sales.js';
 import { FbaInboundV2024 } from './domains/fba-inbound-v2024.js';
 import { ReportsService } from './domains/reports.js';
 import { NotificationSubscriptionsService } from './domains/notification-subscriptions.js';
+import { NotificationDestinationsService } from './domains/notification-destinations.js';
 import { SupplySourcesService } from './domains/supply-sources.js';
 import { UploadsService } from './domains/uploads.js';
 import { ReplenishmentService } from './domains/replenishment.js';
@@ -60,6 +61,11 @@ export function createRuntimeForSession(
     refreshToken: session.refreshToken
   });
   const client = new AmazonClient(tokenManager);
+  const grantlessNotificationsClient = new AmazonClient(new GrantlessLwaTokenManager({
+    clientId: app.clientId,
+    clientSecret: app.clientSecret,
+    scope: 'sellingpartnerapi::notifications'
+  }));
   const jobs = new MemoryJobStore();
   const sellerId = session.sellerId;
 
@@ -84,6 +90,7 @@ export function createRuntimeForSession(
     merchantFulfillment: new MerchantFulfillmentService(client),
     reports: new ReportsService(client, jobs),
     notificationSubscriptions: new NotificationSubscriptionsService(client),
+    notificationDestinations: new NotificationDestinationsService(grantlessNotificationsClient),
     supplySources: new SupplySourcesService(client),
     uploads: new UploadsService(client),
     replenishment: new ReplenishmentService(client),
