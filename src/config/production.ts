@@ -5,7 +5,15 @@ const remoteSchema=z.object({
   MCP_SERVER_URL:z.string().url(),
   LWA_CLIENT_ID:z.string().min(1),
   LWA_CLIENT_SECRET:z.string().min(1),
-  TOKEN_ENCRYPTION_KEY:z.string().min(1),
+  TOKEN_ENCRYPTION_KEY:z.string().min(1).optional(),
+  STATE_BACKEND:z.enum(['file','distributed']).default('file'),
+  POSTGRES_URL:z.string().min(1).optional(),
+  REDIS_URL:z.string().min(1).optional(),
+  STATE_KMS_KEY_ID:z.string().min(1).optional(),
+  STATE_KMS_REGION:z.string().min(1).optional(),
+  POSTGRES_POOL_MAX:z.string().regex(/^\d+$/).optional(),
+  POSTGRES_SSL:z.enum(['true','false']).optional(),
+  POSTGRES_SSL_REJECT_UNAUTHORIZED:z.enum(['true','false']).optional(),
   APPROVAL_MODE:z.enum(['runtime']).default('runtime'),
   OWNER_APPROVAL_SECRET:z.string().min(1),
   OWNER_ADMIN_TOKEN:z.string().min(32),
@@ -22,6 +30,8 @@ export interface RemoteConfigSummary {
   adsConfigured:boolean;
   notificationWebhookConfigured:boolean;
   notificationSqsConfigured:boolean;
+  stateBackend:'file'|'distributed';
+  kmsConfigured:boolean;
 }
 
 function validateEncryptionKey(raw:string):void {
@@ -45,7 +55,23 @@ export function validateRemoteEnvironment(
     throw new Error('Invalid remote production configuration: '+issues);
   }
 
-  validateEncryptionKey(result.data.TOKEN_ENCRYPTION_KEY);
+  if(result.data.STATE_BACKEND==='distributed'){
+    const missing=[
+      ['POSTGRES_URL',result.data.POSTGRES_URL],
+      ['REDIS_URL',result.data.REDIS_URL],
+      ['STATE_KMS_KEY_ID',result.data.STATE_KMS_KEY_ID]
+    ].filter(([,value])=>!value).map(([key])=>key);
+    if(missing.length){
+      throw new Error(
+        'Distributed state requires '+missing.join(', ')
+      );
+    }
+  }else{
+    if(!result.data.TOKEN_ENCRYPTION_KEY){
+      throw new Error('TOKEN_ENCRYPTION_KEY is required for file state');
+    }
+    validateEncryptionKey(result.data.TOKEN_ENCRYPTION_KEY);
+  }
   decodeApprovalSecret(result.data.OWNER_APPROVAL_SECRET);
 
   const serverUrl=new URL(result.data.MCP_SERVER_URL);
@@ -90,6 +116,8 @@ export function validateRemoteEnvironment(
     notificationWebhookConfigured:Boolean(
       result.data.NOTIFICATION_WEBHOOK_URL
     ),
-    notificationSqsConfigured:Boolean(env.NOTIFICATION_SQS_CONFIG_JSON)
+    notificationSqsConfigured:Boolean(env.NOTIFICATION_SQS_CONFIG_JSON),
+    stateBackend:result.data.STATE_BACKEND,
+    kmsConfigured:Boolean(result.data.STATE_KMS_KEY_ID)
   };
 }
