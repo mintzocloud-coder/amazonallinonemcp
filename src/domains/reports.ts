@@ -2,6 +2,7 @@ import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import type { JobStore } from '../jobs/job-store.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import { verificationEvidence } from '../core/verification.js';
 
 const BASE='/reports/2021-06-30';
 const CREATE:OperationDescriptor={id:'reports.createReport',method:'POST',path:`${BASE}/reports`,risk:'reversible-write',defaultRatePerSecond:0.0167,defaultBurst:15};
@@ -56,9 +57,60 @@ export class ReportsService {
     return this.client.request({...GET,path:GET.path.replace('{reportId}',encodeURIComponent(reportId))},marketplaceId);
   }
 
-  cancel(marketplaceId:string,reportId:string,approved=false) {
-    assertExecutionAllowed({risk:'reversible-write',approved});
-    return this.client.request({...CANCEL,path:CANCEL.path.replace('{reportId}',encodeURIComponent(reportId))},marketplaceId);
+  async cancel(
+    marketplaceId:string,
+    reportId:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'reversible-write',
+      approved
+    });
+
+    const result=await this.client.request(
+      {
+        ...CANCEL,
+        path:CANCEL.path.replace(
+          '{reportId}',
+          encodeURIComponent(reportId)
+        )
+      },
+      marketplaceId
+    );
+
+    const readBack=await this.status(
+      marketplaceId,
+      reportId
+    ) as {
+      reportId?:string;
+      processingStatus?:string;
+    };
+
+    const mismatches:string[]=[];
+
+    if(readBack.reportId!==reportId){
+      mismatches.push(
+        '$.reportId: expected '+
+        JSON.stringify(reportId)+
+        ', got '+
+        JSON.stringify(readBack.reportId)
+      );
+    }
+
+    if(readBack.processingStatus!=='CANCELLED'){
+      mismatches.push(
+        '$.processingStatus: expected "CANCELLED", got '+
+        JSON.stringify(readBack.processingStatus)
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        mismatches
+      )
+    };
   }
 
   document(marketplaceId:string,documentId:string) {
