@@ -94,4 +94,23 @@ export function registerListingTools(server:McpServer,runtime:()=>AmazonRuntime)
     description:'Get processed feed document metadata/download URL.',
     inputSchema:z.object({marketplaceId:z.string().min(1),documentId:z.string().min(1)})
   },async input=>toolResult(await runtime().feeds.getFeedDocument(input.marketplaceId,input.documentId)));
+
+  server.registerTool('start_json_listings_feed_job',{
+    description:'Start a durable JSON_LISTINGS_FEED job. Requires one-time owner approval; returns local jobId + Amazon feedId.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      document:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().asyncJobs.startJsonListingsFeed(
+    input.marketplaceId,
+    input.document,
+    input.approved
+  )));
+
+  server.registerTool('refresh_json_listings_feed_job',{
+    description:'Refresh a durable JSON_LISTINGS_FEED job and capture result-feed document metadata when complete.',
+    inputSchema:z.object({jobId:z.string().uuid()})
+  },async input=>toolResult(await runtime().asyncJobs.refreshFeedJob(input.jobId)));
+
 }
