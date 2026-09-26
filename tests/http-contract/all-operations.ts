@@ -14,6 +14,7 @@
 import * as aplus from '../../src/domains/aplus.js';
 import * as awd from '../../src/domains/awd.js';
 import * as catalog from '../../src/domains/catalog.js';
+import * as competitorResearch from '../../src/domains/competitor-research.js';
 import * as customerFeedback from '../../src/domains/customer-feedback.js';
 import * as dataKiosk from '../../src/domains/data-kiosk.js';
 import * as easyShip from '../../src/domains/easy-ship.js';
@@ -73,6 +74,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   aplus,
   awd,
   catalog,
+  competitorResearch,
   customerFeedback,
   dataKiosk,
   easyShip,

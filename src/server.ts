@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { AmazonRuntime } from './runtime.js';
 import { createLocalRuntime } from './runtime.js';
 import { registerCommerceTools } from './mcp/register-commerce.js';
+import { registerCompetitorTools } from './mcp/register-competitor.js';
 import { registerListingTools } from './mcp/register-listings.js';
 import { registerFinanceTools } from './mcp/register-finance.js';
 import { registerLogisticsTools } from './mcp/register-logistics.js';
@@ -19,6 +20,7 @@ import { adsRuntimeForCurrentSession } from './ads/runtime.js';
 export function createMcpServer(runtime:()=>AmazonRuntime):McpServer {
   const server=new McpServer({name:'amazonallinonemcp',version:'0.2.0'});
   registerCommerceTools(server,runtime);
+  registerCompetitorTools(server,runtime);
   registerListingTools(server,runtime);
   registerFinanceTools(server,runtime);
   registerLogisticsTools(server,runtime);

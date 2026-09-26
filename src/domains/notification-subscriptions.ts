@@ -60,14 +60,14 @@ export const TEST:OperationDescriptor={
   defaultBurst:5
 };
 
-interface Subscription {
+export interface Subscription {
   subscriptionId?:string;
   payloadVersion?:string;
   destinationId?:string;
   processingDirective?:unknown;
 }
 
-interface SubscriptionResponse {
+export interface SubscriptionResponse {
   payload?:Subscription;
   errors?:unknown;
 }

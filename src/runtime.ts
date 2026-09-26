@@ -22,6 +22,8 @@ import { SalesService } from './domains/sales.js';
 import { FbaInboundV2024 } from './domains/fba-inbound-v2024.js';
 import { ReportsService } from './domains/reports.js';
 import { NotificationSubscriptionsService } from './domains/notification-subscriptions.js';
+import { CompetitorResearchService } from './domains/competitor-research.js';
+import { CompetitorHistoryStore } from './domains/competitor-history.js';
 import { NotificationDestinationsService } from './domains/notification-destinations.js';
 import { SupplySourcesService } from './domains/supply-sources.js';
 import { UploadsService } from './domains/uploads.js';
@@ -141,6 +143,23 @@ export function createRuntimeForSession(
       ),
       stateEnvelope
     );
+  const catalog = new CatalogService(client);
+  const pricing = new PricingService(client);
+  const reports = new ReportsService(client, jobs, sellerId);
+  const notificationSubscriptions = new NotificationSubscriptionsService(client);
+  const competitorHistory = new CompetitorHistoryStore(
+    sellerId,
+    process.env.COMPETITOR_HISTORY_PATH
+  );
+  const competitorResearch = new CompetitorResearchService(
+    client,
+    catalog,
+    pricing,
+    reports,
+    notificationSubscriptions,
+    competitorHistory,
+    sellerId
+  );
 
   return {
     session,
@@ -150,12 +169,12 @@ export function createRuntimeForSession(
     listings: new ListingsService(client, sellerId),
     feeds,
     sellers: new SellersService(client),
-    catalog: new CatalogService(client),
+    catalog,
     productTypes: new ProductTypesService(client, sellerId),
     restrictions: new ListingRestrictionsService(client, sellerId),
     inventory: new InventoryService(client),
     dataKiosk,
-    pricing: new PricingService(client),
+    pricing,
     fees: new ProductFeesService(client),
     sales: new SalesService(client),
     customerFeedback: new CustomerFeedbackService(client),
@@ -163,8 +182,10 @@ export function createRuntimeForSession(
     fbaInboundEligibility: new FbaInboundEligibilityService(client),
     merchantFulfillment: new MerchantFulfillmentService(client),
     services: new ServicesService(client),
-    reports: new ReportsService(client, jobs, sellerId),
-    notificationSubscriptions: new NotificationSubscriptionsService(client),
+    reports,
+    notificationSubscriptions,
+    competitorHistory,
+    competitorResearch,
     notificationDestinations: new NotificationDestinationsService(grantlessNotificationsClient),
     supplySources: new SupplySourcesService(client),
     uploads,
