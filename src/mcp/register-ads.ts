@@ -907,4 +907,134 @@ export function registerAdsTools(
     ));
   });
 
+
+  server.registerTool('ads_sd_list_campaigns',{
+    description:
+      'List current Sponsored Display v3 campaigns from the official /sd/campaigns contract.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.listCampaigns(
+      input.profileId
+    ));
+  });
+
+  server.registerTool('ads_sd_create_campaign',{
+    description:
+      'Create one Sponsored Display v3 campaign using the current official Amazon /sd/campaigns contract. Requires one-time owner approval and campaign read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      name:z.string().min(1),
+      budget:z.number().positive(),
+      startDate:z.string().regex(/^\d{8}$/),
+      endDate:z.string().regex(/^\d{8}$/).optional(),
+      costType:z.enum(['cpc','vcpm']),
+      tactic:z.enum(['T00020','T00030']),
+      state:z.enum(['enabled','paused']).optional(),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.createCampaign(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sd_list_ad_groups',{
+    description:
+      'List current Sponsored Display v3 ad groups from /sd/adGroups.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.listAdGroups(
+      input.profileId
+    ));
+  });
+
+  server.registerTool('ads_sd_create_ad_group',{
+    description:
+      'Create one Sponsored Display v3 IMAGE ad group using the official Amazon example contract. Requires one-time owner approval and ad-group read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:z.string().regex(/^\d+$/),
+      name:z.string().min(1),
+      defaultBid:z.number().positive(),
+      bidOptimization:z.literal('clicks').optional(),
+      state:z.enum(['enabled','paused']).optional(),
+      creativeType:z.literal('IMAGE').optional(),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.createAdGroup(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sd_list_product_ads',{
+    description:
+      'List Sponsored Display v3 product/display ads from the current official /sd/productAds contract. This is read-only until seller-specific create payloads are fully verified.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.listProductAds(
+      input.profileId
+    ));
+  });
+
+  server.registerTool('ads_sd_list_targets',{
+    description:
+      'List Sponsored Display v3 targets from the current official /sd/targets contract.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.listTargets(
+      input.profileId
+    ));
+  });
+
+  server.registerTool('ads_sd_create_audience_target',{
+    description:
+      'Create one Sponsored Display manual audience target using the official audience/audienceSameAs expression shape. Requires one-time owner approval and exact target read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adGroupId:z.string().regex(/^\d+$/),
+      audienceId:z.string().min(1),
+      bid:z.number().positive(),
+      state:z.enum(['enabled','paused']).optional(),
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.createAudienceTarget(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sd_list_audience_taxonomy',{
+    description:
+      'List Sponsored Display audience taxonomy categories using /audiences/taxonomy/list with adType SD.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      categoryPath:z.array(z.string().min(1)).max(20).optional()
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredDisplay.listAudienceTaxonomy(
+      input.profileId,
+      input.categoryPath??[]
+    ));
+  });
+
 }
