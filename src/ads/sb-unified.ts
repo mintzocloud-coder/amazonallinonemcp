@@ -21,6 +21,11 @@ function op(
 }
 
 const OPS={
+  createCampaigns:op(
+    'createCampaigns',
+    '/adsApi/v1/create/campaigns',
+    'high-risk-write'
+  ),
   queryCampaigns:op(
     'queryCampaigns',
     '/adsApi/v1/query/campaigns'
@@ -28,6 +33,11 @@ const OPS={
   updateCampaigns:op(
     'updateCampaigns',
     '/adsApi/v1/update/campaigns',
+    'high-risk-write'
+  ),
+  createAdGroups:op(
+    'createAdGroups',
+    '/adsApi/v1/create/adGroups',
     'high-risk-write'
   ),
   queryAdGroups:op(
@@ -46,6 +56,11 @@ const OPS={
   updateAds:op(
     'updateAds',
     '/adsApi/v1/update/ads',
+    'high-risk-write'
+  ),
+  createTargets:op(
+    'createTargets',
+    '/adsApi/v1/create/targets',
     'high-risk-write'
   ),
   queryTargets:op(
@@ -87,6 +102,44 @@ function assertNoErrors(
   }
 }
 
+function createdResource(
+  response:MultiStatus,
+  field:'campaign'|'adGroup'|'target',
+  label:string
+):Record<string,unknown> {
+  assertNoErrors(response,label);
+
+  const success=response.success??[];
+  if(success.length!==1){
+    throw new Error(
+      label+
+      ' expected exactly one success result, got '+
+      success.length
+    );
+  }
+
+  const item=success[0];
+  if(!item||typeof item!=='object'){
+    throw new Error(label+' success result is malformed');
+  }
+
+  const resource=
+    (item as Record<string,unknown>)[field];
+
+  if(
+    !resource ||
+    typeof resource!=='object' ||
+    Array.isArray(resource)
+  ){
+    throw new Error(
+      label+
+      ' success result did not contain '+field
+    );
+  }
+
+  return resource as Record<string,unknown>;
+}
+
 function only<T>(
   values:T[],
   label:string
@@ -117,6 +170,175 @@ export class SponsoredBrandsUnifiedService {
         headerMode:'unified'
       }
     );
+  }
+
+
+  async createCampaign(
+    profileId:string,
+    input:{
+      name:string;
+      state?:UpdateState;
+      costType:'CPC'|'CPM'|'FIXED_PRICE'|'VCPM';
+      startDateTime:string;
+      endDateTime?:string;
+      brandId?:string;
+      portfolioId?:string;
+      budgetValue:number;
+      budgetRecurrence?:'DAILY'|'LIFETIME';
+      kpi?:'CLICKS'|'TOP_OF_SEARCH_IMPRESSION_SHARE';
+      bidStrategy?:'MANUAL'|'SALES_UP_AND_DOWN';
+      placementBidAdjustments?:Array<{
+        placement:
+          |'HOME_PAGE'
+          |'PRODUCT_PAGE'
+          |'REST_OF_SEARCH'
+          |'TOP_OF_SEARCH';
+        percentage:number;
+      }>;
+      approved?:boolean;
+    }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    const optimizations:Record<string,unknown>={};
+
+    if(input.kpi!==undefined){
+      optimizations.goalSettings={
+        kpi:input.kpi
+      };
+    }
+
+    if(
+      input.bidStrategy!==undefined ||
+      input.placementBidAdjustments!==undefined
+    ){
+      optimizations.bidSettings={
+        ...(input.bidStrategy!==undefined
+          ? {bidStrategy:input.bidStrategy}
+          : {}),
+        ...(input.placementBidAdjustments!==undefined
+          ? {
+              bidAdjustments:{
+                placementBidAdjustments:
+                  input.placementBidAdjustments
+              }
+            }
+          : {})
+      };
+    }
+
+    const campaign={
+      adProduct:'SPONSORED_BRANDS',
+      marketplaceScope:'SINGLE_MARKETPLACE',
+      name:input.name,
+      state:input.state??'PAUSED',
+      costType:input.costType,
+      startDateTime:input.startDateTime,
+      ...(input.endDateTime!==undefined
+        ? {endDateTime:input.endDateTime}
+        : {}),
+      ...(input.brandId!==undefined
+        ? {brandId:input.brandId}
+        : {}),
+      ...(input.portfolioId!==undefined
+        ? {portfolioId:input.portfolioId}
+        : {}),
+      budgets:[{
+        budgetType:'MONETARY',
+        budgetValue:{
+          monetaryBudgetValue:{
+            monetaryBudget:{
+              value:input.budgetValue
+            }
+          }
+        },
+        recurrenceTimePeriod:
+          input.budgetRecurrence??'DAILY'
+      }],
+      ...(Object.keys(optimizations).length
+        ? {optimizations}
+        : {})
+    };
+
+    const result=await this.request<MultiStatus>(
+      OPS.createCampaigns,
+      profileId,
+      {campaigns:[campaign]}
+    );
+
+    const created=createdResource(
+      result,
+      'campaign',
+      'Sponsored Brands campaign create'
+    );
+    const campaignId=created.campaignId;
+
+    if(typeof campaignId!=='string'||!campaignId){
+      throw new Error(
+        'Sponsored Brands campaign create returned no campaignId'
+      );
+    }
+
+    const readBack=await this.getCampaign(
+      profileId,
+      campaignId
+    );
+
+    const mismatches=deepSubsetMismatches(
+      readBack,
+      {
+        campaignId,
+        adProduct:'SPONSORED_BRANDS',
+        marketplaceScope:'SINGLE_MARKETPLACE',
+        name:input.name,
+        state:input.state??'PAUSED',
+        costType:input.costType,
+        startDateTime:input.startDateTime,
+        ...(input.endDateTime!==undefined
+          ? {endDateTime:input.endDateTime}
+          : {}),
+        ...(input.brandId!==undefined
+          ? {brandId:input.brandId}
+          : {}),
+        ...(input.portfolioId!==undefined
+          ? {portfolioId:input.portfolioId}
+          : {})
+      },
+      '$.campaign'
+    );
+
+    const budgets=Array.isArray(readBack.budgets)
+      ? readBack.budgets as Array<Record<string,unknown>>
+      : [];
+    const firstBudget=budgets[0]??{};
+    const budgetValue=
+      (
+        (
+          firstBudget.budgetValue as
+            Record<string,unknown>|undefined
+        )?.monetaryBudgetValue as
+          Record<string,unknown>|undefined
+      )?.monetaryBudget as
+        Record<string,unknown>|undefined;
+
+    mismatches.push(
+      ...deepSubsetMismatches(
+        budgetValue?.value,
+        input.budgetValue,
+        '$.campaign.budgets[0].budgetValue.monetaryBudgetValue.monetaryBudget.value'
+      )
+    );
+
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        mismatches
+      )
+    };
   }
 
   listCampaigns(
@@ -335,6 +557,71 @@ export class SponsoredBrandsUnifiedService {
       ...verificationEvidence(
         readBack,
         mismatches
+      )
+    };
+  }
+
+
+  async createAdGroup(
+    profileId:string,
+    input:{
+      campaignId:string;
+      name:string;
+      state?:UpdateState;
+      approved?:boolean;
+    }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    const result=await this.request<MultiStatus>(
+      OPS.createAdGroups,
+      profileId,
+      {
+        adGroups:[{
+          adProduct:'SPONSORED_BRANDS',
+          campaignId:input.campaignId,
+          name:input.name,
+          state:input.state??'PAUSED'
+        }]
+      }
+    );
+
+    const created=createdResource(
+      result,
+      'adGroup',
+      'Sponsored Brands ad-group create'
+    );
+    const adGroupId=created.adGroupId;
+
+    if(typeof adGroupId!=='string'||!adGroupId){
+      throw new Error(
+        'Sponsored Brands ad-group create returned no adGroupId'
+      );
+    }
+
+    const readBack=await this.getAdGroup(
+      profileId,
+      adGroupId
+    );
+
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        deepSubsetMismatches(
+          readBack,
+          {
+            adGroupId,
+            adProduct:'SPONSORED_BRANDS',
+            campaignId:input.campaignId,
+            name:input.name,
+            state:input.state??'PAUSED'
+          },
+          '$.adGroup'
+        )
       )
     };
   }
@@ -583,6 +870,145 @@ export class SponsoredBrandsUnifiedService {
           },
           '$.ad'
         )
+      )
+    };
+  }
+
+
+  async createTarget(
+    profileId:string,
+    input:
+      | {
+          kind:'KEYWORD';
+          adGroupId:string;
+          keyword:string;
+          matchType:'BROAD'|'EXACT'|'PHRASE';
+          bid?:number;
+          negative?:boolean;
+          state?:UpdateState;
+          approved?:boolean;
+        }
+      | {
+          kind:'PRODUCT';
+          adGroupId:string;
+          productId:string;
+          bid?:number;
+          negative?:boolean;
+          state?:UpdateState;
+          approved?:boolean;
+        }
+      | {
+          kind:'THEME';
+          adGroupId:string;
+          matchType:
+            |'KEYWORDS_RELATED_TO_YOUR_BRAND'
+            |'KEYWORDS_RELATED_TO_YOUR_LANDING_PAGES';
+          bid?:number;
+          negative?:boolean;
+          state?:UpdateState;
+          approved?:boolean;
+        }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    let targetDetails:Record<string,unknown>;
+
+    if(input.kind==='KEYWORD'){
+      targetDetails={
+        keywordTarget:{
+          keyword:input.keyword,
+          matchType:input.matchType
+        }
+      };
+    }else if(input.kind==='PRODUCT'){
+      targetDetails={
+        productTarget:{
+          matchType:'PRODUCT_EXACT',
+          product:{
+            productId:input.productId
+          },
+          productIdType:'ASIN'
+        }
+      };
+    }else{
+      targetDetails={
+        themeTarget:{
+          matchType:input.matchType
+        }
+      };
+    }
+
+    const target={
+      adGroupId:input.adGroupId,
+      adProduct:'SPONSORED_BRANDS',
+      negative:input.negative??false,
+      state:input.state??'PAUSED',
+      targetType:input.kind,
+      targetDetails,
+      ...(input.bid!==undefined
+        ? {bid:{bid:input.bid}}
+        : {})
+    };
+
+    const result=await this.request<MultiStatus>(
+      OPS.createTargets,
+      profileId,
+      {targets:[target]}
+    );
+
+    const created=createdResource(
+      result,
+      'target',
+      'Sponsored Brands target create'
+    );
+    const targetId=created.targetId;
+
+    if(typeof targetId!=='string'||!targetId){
+      throw new Error(
+        'Sponsored Brands target create returned no targetId'
+      );
+    }
+
+    const readBack=await this.getTarget(
+      profileId,
+      targetId
+    );
+
+    const mismatches=deepSubsetMismatches(
+      readBack,
+      {
+        targetId,
+        adGroupId:input.adGroupId,
+        adProduct:'SPONSORED_BRANDS',
+        negative:input.negative??false,
+        state:input.state??'PAUSED',
+        targetType:input.kind
+      },
+      '$.target'
+    );
+
+    if(input.bid!==undefined){
+      const bid=
+        readBack.bid&&typeof readBack.bid==='object'
+          ? readBack.bid as Record<string,unknown>
+          : {};
+      mismatches.push(
+        ...deepSubsetMismatches(
+          bid.bid,
+          input.bid,
+          '$.target.bid.bid'
+        )
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        mismatches
       )
     };
   }
