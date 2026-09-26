@@ -7,6 +7,7 @@ import type {
 } from './idempotency.js';
 import type { OperationDescriptor } from './types.js';
 import type { AccessTokenProvider } from '../auth/lwa.js';
+import { recordApiResult } from '../observability/metrics.js';
 
 export class AmazonHttpError extends Error {
   constructor(
@@ -90,6 +91,7 @@ export class AmazonClient {
         | undefined;
 
       if (previous && previous.expiresAt > Date.now()) {
+        recordApiResult('spapi', operation.id, 'duplicate');
         throw new DuplicateMutationError(
           previous.state === 'ambiguous'
             ? 'Identical mutation is blocked because a previous attempt has an unknown outcome; read back Amazon state before retrying'
@@ -137,6 +139,7 @@ export class AmazonClient {
       } catch (error) {
         const retrySafe = this.retrySafe(operation);
         if (retrySafe && attempt < retries) {
+          recordApiResult('spapi', operation.id, 'retry');
           await this.backoff(attempt);
           continue;
         }
@@ -160,6 +163,7 @@ export class AmazonClient {
         });
 
         if (mutation) {
+          recordApiResult('spapi', operation.id, 'ambiguous');
           throw new AmbiguousMutationError(
             mutationKey
               ? 'Amazon mutation outcome is unknown after a network failure; the identical mutation is blocked until read-back/verification'
@@ -179,6 +183,7 @@ export class AmazonClient {
       );
 
       if (response.status === 401 && !refreshed) {
+        recordApiResult('spapi', operation.id, 'retry');
         this.tokenManager.clear();
         refreshed = true;
         continue;
@@ -209,6 +214,7 @@ export class AmazonClient {
           httpStatus: response.status,
           attempts: attempt + 1
         });
+        recordApiResult('spapi', operation.id, 'success');
         return result;
       }
 
@@ -246,6 +252,7 @@ export class AmazonClient {
         });
 
         if (mutation && serverError) {
+          recordApiResult('spapi', operation.id, 'ambiguous');
           throw new AmbiguousMutationError(
             mutationKey
               ? `Amazon API ${response.status}; mutation outcome is unknown and the identical mutation is blocked until read-back/verification`
@@ -253,6 +260,7 @@ export class AmazonClient {
           );
         }
 
+        recordApiResult('spapi', operation.id, 'failure');
         throw new AmazonHttpError(
           `Amazon API ${response.status}`,
           response.status,
@@ -261,6 +269,7 @@ export class AmazonClient {
         );
       }
 
+      recordApiResult('spapi', operation.id, 'retry');
       const retryAfter = Number(response.headers.get('retry-after'));
       if (Number.isFinite(retryAfter) && retryAfter > 0) {
         await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
