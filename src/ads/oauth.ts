@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import type { AdsProfile, AdsRegion, AdsSession } from './context.js';
-import { AdsSessionStore } from './store.js';
+import type { AdsStore } from './store.js';
 import { ADS_API_ENDPOINTS } from './client.js';
 
 export interface AdsOAuthConfig {
@@ -13,7 +13,7 @@ export interface AdsOAuthConfig {
 export class AdsOAuthController {
   constructor(
     private readonly config: AdsOAuthConfig,
-    private readonly store: AdsSessionStore
+    private readonly store: AdsStore
   ) {}
 
   async begin(
