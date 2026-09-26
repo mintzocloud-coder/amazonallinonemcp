@@ -67,6 +67,8 @@ export class AdsClient {
       body?: unknown;
       headers?: Record<string, string>;
       retries?: number;
+      headerMode?: 'legacy' | 'unified';
+      accountId?: string;
     } = {}
   ): Promise<T> {
     if (profileId && !this.profiles.some(p => p.profileId === profileId)) {
@@ -138,9 +140,14 @@ export class AdsClient {
           headers: {
             authorization: `Bearer ${token}`,
             'content-type': 'application/json',
-            'amazon-advertising-api-clientid': this.clientId,
+            ...(init.headerMode === 'unified'
+              ? { 'amazon-ads-clientid': this.clientId }
+              : { 'amazon-advertising-api-clientid': this.clientId }),
             ...(profileId
               ? { 'amazon-advertising-api-scope': profileId }
+              : {}),
+            ...(init.accountId
+              ? { 'amazon-ads-accountid': init.accountId }
               : {}),
             ...init.headers
           },
