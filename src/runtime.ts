@@ -1,5 +1,6 @@
 import { LwaTokenManager } from './auth/lwa.js';
 import { requireAmazonSession, type AuthenticatedAmazonSession } from './auth/context.js';
+import { RestrictedDataTokenBroker } from './auth/restricted-data-token.js';
 import { AmazonClient } from './core/amazon-client.js';
 import { MemoryJobStore } from './jobs/job-store.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
@@ -31,6 +32,9 @@ import { FulfillmentOutboundService } from './domains/fulfillment-outbound.js';
 import { AplusService } from './domains/aplus.js';
 import { Invoices2026Service } from './domains/invoices-2026.js';
 import { SolicitationsService } from './domains/solicitations.js';
+import { ProductFeesService } from './domains/product-fees.js';
+import { CustomerFeedbackService } from './domains/customer-feedback.js';
+import { MerchantFulfillmentService } from './domains/merchant-fulfillment.js';
 
 export interface RuntimeAppConfig {
   clientId: string;
@@ -72,8 +76,12 @@ export function createRuntimeForSession(
     inventory: new InventoryService(client),
     dataKiosk: new DataKioskService(client),
     pricing: new PricingService(client),
+    fees: new ProductFeesService(client),
     sales: new SalesService(client),
+    customerFeedback: new CustomerFeedbackService(client),
     fbaInbound: new FbaInboundV2024(client),
+    fbaInboundEligibility: new FbaInboundEligibilityService(client),
+    merchantFulfillment: new MerchantFulfillmentService(client),
     reports: new ReportsService(client, jobs),
     notificationSubscriptions: new NotificationSubscriptionsService(client),
     supplySources: new SupplySourcesService(client),
@@ -84,12 +92,12 @@ export function createRuntimeForSession(
     easyShip: new EasyShipService(client),
     externalFulfillment: new ExternalFulfillmentService(client),
     sellerWallet: new SellerWalletService(client),
-    fbaInboundEligibility: new FbaInboundEligibilityService(client),
     messaging: new MessagingService(client),
     fulfillmentOutbound: new FulfillmentOutboundService(client),
     aplus: new AplusService(client),
     invoices: new Invoices2026Service(client),
     solicitations: new SolicitationsService(client),
+    restrictedDataTokens: new RestrictedDataTokenBroker(client),
     jobs
   };
 }
