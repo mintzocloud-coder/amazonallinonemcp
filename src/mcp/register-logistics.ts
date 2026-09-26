@@ -592,4 +592,209 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     input.marketplaceId,input.shipmentId,input.body,input.approved
   )));
 
+
+  server.registerTool('awd_check_inbound_eligibility',{
+    description:'Check AWD inbound eligibility.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown()
+    })
+  },async input=>toolResult(await runtime().awd.checkInboundEligibility(
+    input.marketplaceId,input.body
+  )));
+
+  server.registerTool('awd_create_inbound_order',{
+    description:'Create an AWD inbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.createInbound(
+    input.marketplaceId,input.body,input.approved
+  )));
+
+  server.registerTool('awd_get_inbound_order',{
+    description:'Get one AWD inbound order.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().awd.getInbound(
+    input.marketplaceId,input.orderId
+  )));
+
+  server.registerTool('awd_update_inbound_order',{
+    description:'Update an AWD inbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.updateInbound(
+    input.marketplaceId,input.orderId,input.body,input.approved
+  )));
+
+  server.registerTool('awd_cancel_inbound_order',{
+    description:'Cancel an AWD inbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.cancelInbound(
+    input.marketplaceId,input.orderId,input.approved
+  )));
+
+  server.registerTool('awd_confirm_inbound_order',{
+    description:'Confirm an AWD inbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.confirmInbound(
+    input.marketplaceId,input.orderId,input.approved
+  )));
+
+  server.registerTool('awd_get_inbound_shipment',{
+    description:'Get one AWD inbound shipment.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().awd.getInboundShipment(
+    input.marketplaceId,input.shipmentId
+  )));
+
+  server.registerTool('awd_get_inbound_shipment_labels',{
+    description:'Get AWD inbound shipment labels.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
+    })
+  },async input=>toolResult(await runtime().awd.getInboundShipmentLabels(
+    input.marketplaceId,input.shipmentId,input.query
+  )));
+
+  server.registerTool('awd_get_label_page_types',{
+    description:'Get supported AWD label page types.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().awd.getLabelPageTypes(
+    input.marketplaceId,input.shipmentId
+  )));
+
+  server.registerTool('awd_update_inbound_transport',{
+    description:'Update AWD inbound shipment transport details. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.updateInboundShipmentTransport(
+    input.marketplaceId,input.shipmentId,input.body,input.approved
+  )));
+
+  server.registerTool('awd_list_outbound_orders',{
+    description:'List AWD outbound orders.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
+    })
+  },async input=>toolResult(await runtime().awd.listOutbounds(
+    input.marketplaceId,input.query
+  )));
+
+  server.registerTool('awd_create_outbound_order',{
+    description:'Create an AWD outbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.createOutbound(
+    input.marketplaceId,input.body,input.approved
+  )));
+
+  server.registerTool('awd_get_outbound_order',{
+    description:'Get one AWD outbound order.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().awd.getOutbound(
+    input.marketplaceId,input.orderId
+  )));
+
+  server.registerTool('awd_update_outbound_order',{
+    description:'Update an AWD outbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.updateOutbound(
+    input.marketplaceId,input.orderId,input.body,input.approved
+  )));
+
+  server.registerTool('awd_confirm_outbound_order',{
+    description:'Confirm an AWD outbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.confirmOutbound(
+    input.marketplaceId,input.orderId,input.approved
+  )));
+
+  server.registerTool('awd_list_replenishment_orders',{
+    description:'List AWD replenishment orders.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
+    })
+  },async input=>toolResult(await runtime().awd.listReplenishmentOrders(
+    input.marketplaceId,input.query
+  )));
+
+  server.registerTool('awd_create_replenishment_order',{
+    description:'Create an AWD replenishment order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.createReplenishmentOrder(
+    input.marketplaceId,input.body,input.approved
+  )));
+
+  server.registerTool('awd_get_replenishment_order',{
+    description:'Get one AWD replenishment order.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().awd.getReplenishmentOrder(
+    input.marketplaceId,input.orderId
+  )));
+
+  server.registerTool('awd_confirm_replenishment_order',{
+    description:'Confirm an AWD replenishment order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      orderId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().awd.confirmReplenishmentOrder(
+    input.marketplaceId,input.orderId,input.approved
+  )));
+
 }
