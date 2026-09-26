@@ -35,6 +35,28 @@ describe('remote production configuration',()=>{
     }))).toThrow(/OWNER_ADMIN_TOKEN/);
   });
 
+  it('accepts distributed state with Postgres Redis and KMS and no static state key',()=>{
+    expect(validateRemoteEnvironment(env({
+      STATE_BACKEND:'distributed',
+      TOKEN_ENCRYPTION_KEY:undefined,
+      POSTGRES_URL:'postgresql://user:pass@db.example.test/amazonmcp',
+      REDIS_URL:'redis://redis.example.test:6379',
+      STATE_KMS_KEY_ID:'arn:aws:kms:us-east-1:123456789012:key/test'
+    }))).toMatchObject({
+      stateBackend:'distributed',
+      kmsConfigured:true
+    });
+  });
+
+  it('fails closed when distributed state is missing a required backend',()=>{
+    expect(()=>validateRemoteEnvironment(env({
+      STATE_BACKEND:'distributed',
+      TOKEN_ENCRYPTION_KEY:undefined,
+      POSTGRES_URL:'postgresql://user:pass@db.example.test/amazonmcp',
+      STATE_KMS_KEY_ID:'kms-key'
+    }))).toThrow(/REDIS_URL/);
+  });
+
   it('requires Ads client ID and secret as a pair',()=>{
     expect(()=>validateRemoteEnvironment(env({
       ADS_LWA_CLIENT_ID:'ads-client'
