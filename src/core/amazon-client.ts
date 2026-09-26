@@ -128,7 +128,15 @@ export class AmazonClient {
       let body: unknown = raw;
       try { body = raw ? JSON.parse(raw) : undefined; } catch {}
 
-      const retryable = response.status === 429 || response.status >= 500;
+      const throttled = response.status === 429;
+      const serverError = response.status >= 500;
+      const serverRetrySafe =
+        operation.risk === 'read' ||
+        operation.method === 'GET' ||
+        operation.method === 'PUT' ||
+        operation.method === 'DELETE';
+      const retryable = throttled || (serverError && serverRetrySafe);
+
       if (!retryable || attempt === retries) {
         await this.auditRecord(operation, {
           actionId,
@@ -140,8 +148,15 @@ export class AmazonClient {
           attempts: attempt + 1,
           error: `Amazon API ${response.status}`
         });
+        const ambiguousMutation =
+          serverError &&
+          operation.risk !== 'read' &&
+          !serverRetrySafe;
+
         throw new AmazonHttpError(
-          `Amazon API ${response.status}`,
+          ambiguousMutation
+            ? `Amazon API ${response.status}; mutation outcome is unknown and was not retried`
+            : `Amazon API ${response.status}`,
           response.status,
           retryable,
           body
