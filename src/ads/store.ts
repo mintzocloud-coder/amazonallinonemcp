@@ -4,11 +4,19 @@ import { dirname } from 'node:path';
 import { AesGcmEnvelope } from '../security/encrypted-store.js';
 import type { AdsRegion, AdsSession } from './context.js';
 
-interface PendingAdsLink {
+export interface PendingAdsLink {
   state: string;
   sellerId: string;
   region: AdsRegion;
   createdAt: number;
+}
+
+export interface AdsStore {
+  getSeller(sellerId:string):Promise<AdsSession|undefined>;
+  setSeller(session:AdsSession):Promise<void>;
+  unlinkSeller(sellerId:string):Promise<void>;
+  createPending(sellerId:string,region:AdsRegion):Promise<string>;
+  takePending(state:string):Promise<PendingAdsLink|undefined>;
 }
 
 interface Snapshot {
@@ -18,7 +26,7 @@ interface Snapshot {
 
 const PENDING_TTL_MS = 10 * 60_000;
 
-export class AdsSessionStore {
+export class AdsSessionStore implements AdsStore {
   private state: Snapshot = { sellers: {}, pending: {} };
   private writeChain: Promise<void> = Promise.resolve();
 
