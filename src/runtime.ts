@@ -63,7 +63,8 @@ export function createRuntimeForSession(
   });
   const sellerId = session.sellerId;
   const audit = new FileAuditStore(process.env.AUDIT_LOG_PATH || '.data/audit.jsonl');
-  const client = new AmazonClient(tokenManager, undefined, { store: audit, sellerId });
+  const sellerScope = { allowedMarketplaceIds: session.marketplaceIds };
+  const client = new AmazonClient(tokenManager, undefined, { store: audit, sellerId }, sellerScope);
   const grantlessNotificationsClient = new AmazonClient(
     new GrantlessLwaTokenManager({
       clientId: app.clientId,
@@ -71,7 +72,8 @@ export function createRuntimeForSession(
       scope: 'sellingpartnerapi::notifications'
     }),
     undefined,
-    { store: audit, sellerId }
+    { store: audit, sellerId },
+    sellerScope
   );
   const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
 
