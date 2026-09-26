@@ -1,9 +1,9 @@
-import { createClient } from 'redis';
+import { createClient, type RedisClientType } from 'redis';
 import type { IdempotencyStore } from '../core/idempotency.js';
 import type { ApprovalReplayStore } from '../security/approval.js';
 import type { Limit, RateLimiter } from '../core/rate-limiter.js';
 
-export type RedisConnection=ReturnType<typeof createClient>;
+export type RedisConnection=RedisClientType<{}, {}, {}, 3, {}>;
 
 function keyPart(value:string):string {
   return Buffer.from(value,'utf8').toString('base64url');
