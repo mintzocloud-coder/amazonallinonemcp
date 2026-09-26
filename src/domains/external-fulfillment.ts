@@ -1,6 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor, RiskLevel } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import { deepSubsetMismatches, verificationEvidence } from '../core/verification.js';
 
 const op=(id:string,method:OperationDescriptor['method'],path:string,risk:RiskLevel='read'):OperationDescriptor=>({
   id:`externalFulfillment.${id}`,method,path,risk,defaultRatePerSecond:1,defaultBurst:5
@@ -41,25 +42,144 @@ export class ExternalFulfillmentService {
     return this.client.request({...OPS.process,path:bind(OPS.process.path,{shipmentId})},marketplaceId,{body});
   }
 
-  createPackages(marketplaceId:string,shipmentId:string,body:unknown,approved=false) {
+  async createPackages(
+    marketplaceId:string,
+    shipmentId:string,
+    body:unknown,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request({...OPS.packages,path:bind(OPS.packages.path,{shipmentId})},marketplaceId,{body});
+    const result=await this.client.request(
+      {...OPS.packages,path:bind(OPS.packages.path,{shipmentId})},
+      marketplaceId,
+      {body}
+    );
+
+    const readBack=await this.getShipment(
+      marketplaceId,
+      shipmentId
+    ) as Record<string,unknown>;
+
+    const actualPackages=Array.isArray(readBack.packages)
+      ? readBack.packages
+      : [];
+
+    const requested=
+      body&&typeof body==='object'&&
+      Array.isArray((body as Record<string,unknown>).packages)
+        ? (body as Record<string,unknown>).packages as unknown[]
+        : [];
+
+    const mismatches:string[]=[];
+    for(const expected of requested){
+      if(!expected||typeof expected!=='object')continue;
+      const expectedRecord=expected as Record<string,unknown>;
+      const id=expectedRecord.id;
+      const actual=actualPackages.find(item=>
+        Boolean(item)&&typeof item==='object'&&
+        (item as Record<string,unknown>).id===id
+      );
+      if(!actual){
+        mismatches.push('$.packages: missing package '+JSON.stringify(id));
+        continue;
+      }
+      mismatches.push(
+        ...deepSubsetMismatches(
+          actual,
+          expectedRecord,
+          '$.packages['+JSON.stringify(id)+']'
+        )
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
 
-  updatePackage(marketplaceId:string,shipmentId:string,packageId:string,body:unknown,approved=false) {
+  async updatePackage(
+    marketplaceId:string,
+    shipmentId:string,
+    packageId:string,
+    body:unknown,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request(
+    const result=await this.client.request(
       {...OPS.updatePackage,path:bind(OPS.updatePackage.path,{shipmentId,packageId})},
-      marketplaceId,{body}
+      marketplaceId,
+      {body}
     );
+
+    const readBack=await this.getShipment(
+      marketplaceId,
+      shipmentId
+    ) as Record<string,unknown>;
+
+    const actualPackages=Array.isArray(readBack.packages)
+      ? readBack.packages
+      : [];
+
+    const actual=actualPackages.find(item=>
+      Boolean(item)&&typeof item==='object'&&
+      (item as Record<string,unknown>).id===packageId
+    );
+
+    const mismatches=actual
+      ? deepSubsetMismatches(
+          actual,
+          body,
+          '$.packages['+JSON.stringify(packageId)+']'
+        )
+      : ['$.packages: missing package '+packageId];
+
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
 
-  updatePackageStatus(marketplaceId:string,shipmentId:string,packageId:string,body:unknown,approved=false) {
+  async updatePackageStatus(
+    marketplaceId:string,
+    shipmentId:string,
+    packageId:string,
+    body:unknown,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request(
+    const result=await this.client.request(
       {...OPS.packageStatus,path:bind(OPS.packageStatus.path,{shipmentId,packageId})},
-      marketplaceId,{body}
+      marketplaceId,
+      {body}
     );
+
+    const readBack=await this.getShipment(
+      marketplaceId,
+      shipmentId
+    ) as Record<string,unknown>;
+
+    const actualPackages=Array.isArray(readBack.packages)
+      ? readBack.packages
+      : [];
+
+    const actual=actualPackages.find(item=>
+      Boolean(item)&&typeof item==='object'&&
+      (item as Record<string,unknown>).id===packageId
+    );
+
+    const mismatches=actual
+      ? deepSubsetMismatches(
+          actual,
+          body,
+          '$.packages['+JSON.stringify(packageId)+']'
+        )
+      : ['$.packages: missing package '+packageId];
+
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
 
   retrieveShippingOptions(marketplaceId:string,shipmentId:string,query:Record<string,string|number|boolean|undefined>={}) {
@@ -69,9 +189,43 @@ export class ExternalFulfillmentService {
     );
   }
 
-  generateInvoice(marketplaceId:string,shipmentId:string,body:unknown,approved=false) {
+  async generateInvoice(
+    marketplaceId:string,
+    shipmentId:string,
+    body:unknown,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request({...OPS.invoice,path:bind(OPS.invoice.path,{shipmentId})},marketplaceId,{body});
+    const result=await this.client.request<{
+      document?:unknown;
+    }>(
+      {...OPS.invoice,path:bind(OPS.invoice.path,{shipmentId})},
+      marketplaceId,
+      {body}
+    );
+
+    const readBack=await this.getShipment(
+      marketplaceId,
+      shipmentId
+    ) as Record<string,unknown>;
+
+    const mismatches:string[]=[];
+    if(result.document===undefined){
+      mismatches.push('$.result.document: invoice response contained no document');
+    }
+    if(
+      readBack.invoiceInfo===undefined &&
+      readBack.status!=='INVOICE_GENERATED'
+    ){
+      mismatches.push(
+        '$.invoiceInfo/status: invoice not yet visible on shipment read-back'
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(readBack,mismatches)
+    };
   }
 
   batchInventory(marketplaceId:string,body:unknown) {
