@@ -82,4 +82,25 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
     inputSchema:z.object({jobId:z.string().uuid()})
   },async input=>toolResult(await runtime().reports.job(input.jobId)));
 
+
+  server.registerTool('seller_wallet_account',{
+    description:'Get one Seller Wallet account by accountId. Read only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      accountId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().sellerWallet.getAccount(
+    input.marketplaceId,input.accountId
+  )));
+
+  server.registerTool('seller_wallet_transaction',{
+    description:'Get one Seller Wallet transaction by transactionId. Read only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      transactionId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().sellerWallet.getTransaction(
+    input.marketplaceId,input.transactionId
+  )));
+
 }
