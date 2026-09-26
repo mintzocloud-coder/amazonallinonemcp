@@ -11,24 +11,99 @@ const CREATE:OperationDescriptor={
   defaultBurst:10
 };
 
+export interface UploadedResource {
+  uploadDestinationId:string;
+}
+
+interface UploadDestination {
+  uploadDestinationId?:string;
+  url?:string;
+  headers?:Record<string,string>;
+}
+
+interface UploadDestinationResponse {
+  payload?:UploadDestination;
+  uploadDestinationId?:string;
+  url?:string;
+  headers?:Record<string,string>;
+}
+
 export class UploadsService {
   constructor(private readonly client:AmazonClient) {}
-  async createAndUpload(marketplaceId:string,input:{
-    resource:string;
-    content:Uint8Array|string;
-    contentType:string;
-  }) {
-    const bytes=typeof input.content==='string'?Buffer.from(input.content):Buffer.from(input.content);
+
+  async createAndUpload(
+    marketplaceId:string,
+    input:{
+      resource:string;
+      content:Uint8Array|string;
+      contentType:string;
+    }
+  ):Promise<UploadedResource> {
+    const bytes=
+      typeof input.content==='string'
+        ? Buffer.from(input.content)
+        : Buffer.from(input.content);
+
     const contentMD5=createHash('md5').update(bytes).digest('base64');
-    const path=CREATE.path.replace('{resource}',input.resource.replace(/^\//,'').split('/').map(encodeURIComponent).join('/'));
-    const destination=await this.client.request<{url:string;headers?:Record<string,string>;uploadDestinationId:string}>(
+
+    // Uploads API uses a greedy path parameter. Preserve path separators and
+    // percent-encode each individual segment.
+    const resource=input.resource
+      .replace(/^\/+/, '')
+      .split('/')
+      .map(segment=>encodeURIComponent(segment))
+      .join('/');
+
+    const path=CREATE.path.replace('{resource}',resource);
+
+    const response=await this.client.request<UploadDestinationResponse>(
       {...CREATE,path},
       marketplaceId,
-      {query:{marketplaceIds:marketplaceId,contentMD5,contentType:input.contentType}}
+      {
+        query:{
+          marketplaceIds:marketplaceId,
+          contentMD5,
+          contentType:input.contentType
+        }
+      }
     );
-    const headers:Record<string,string>={...destination.headers,'content-type':input.contentType};
-    const upload=await fetch(destination.url,{method:'PUT',headers,body:bytes});
-    if(!upload.ok) throw new Error(`Upload destination PUT failed: ${upload.status}`);
-    return {uploadDestinationId:destination.uploadDestinationId};
+
+    const destination=response.payload ?? response;
+    if(
+      !destination.uploadDestinationId ||
+      !destination.url
+    ){
+      throw new Error(
+        'Uploads API response did not contain uploadDestinationId and url'
+      );
+    }
+
+    // Amazon returns signed headers such as Content-MD5 and server-side
+    // encryption. Preserve them exactly; add content-type only when absent.
+    const headers:Record<string,string>={
+      ...(destination.headers ?? {})
+    };
+    const hasContentType=Object.keys(headers).some(
+      key=>key.toLowerCase()==='content-type'
+    );
+    if(!hasContentType){
+      headers['content-type']=input.contentType;
+    }
+
+    const upload=await fetch(destination.url,{
+      method:'PUT',
+      headers,
+      body:bytes
+    });
+
+    if(!upload.ok){
+      throw new Error(
+        `Upload destination PUT failed: ${upload.status}`
+      );
+    }
+
+    return {
+      uploadDestinationId:destination.uploadDestinationId
+    };
   }
 }
