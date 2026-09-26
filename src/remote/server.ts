@@ -142,9 +142,10 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
       return;
     }
     if(!sessionId && isInitializeRequest(req.body)){
-      const transport=new StreamableHTTPServerTransport({
+      let transport: StreamableHTTPServerTransport;
+      transport=new StreamableHTTPServerTransport({
         sessionIdGenerator:()=>randomUUID(),
-        onsessioninitialized:id=>transports.set(id,transport)
+        onsessioninitialized:(id:string):void=>{transports.set(id,transport);}
       });
       transport.onclose=()=>{
         if(transport.sessionId)transports.delete(transport.sessionId);
