@@ -69,8 +69,8 @@ Remaining:
 - [x] External Fulfillment write bodies from official model contracts
 - [x] Shipping v2 and Easy Ship request bodies
 - [x] FBA Inbound direct-write helper bodies
-- [x] CI allowlist for the eight remaining intentionally dynamic schema uses;
-      new unreviewed `z.unknown()` MCP inputs fail CI
+- [x] CI allowlist for the nine remaining intentionally dynamic schema uses;
+      Shipping v2 rate-specific `additionalInputs` is explicitly reviewed; new unreviewed `z.unknown()` MCP inputs fail CI
 
 ## Amazon Ads
 
