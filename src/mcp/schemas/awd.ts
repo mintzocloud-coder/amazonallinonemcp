@@ -138,3 +138,23 @@ export const awdCreateReplenishmentBodySchema=z.object({
   }).strict().optional(),
   products:z.array(replenishmentProduct).min(1)
 }).strict();
+
+
+export const awdUpdateInboundBodySchema=z.object({
+  externalReferenceId:z.string().optional(),
+  originAddress:address.optional(),
+  packagesToInbound:z.array(distributionPackageQuantity).min(1).optional(),
+  preferences:inboundPreferences.optional()
+}).strict().refine(
+  value=>Object.values(value).some(v=>v!==undefined),
+  {message:'At least one mutable inbound-order field must be provided'}
+);
+
+export const awdUpdateOutboundBodySchema=z.object({
+  orderPreferences:z.array(outboundPreference).optional(),
+  packagesToOutbound:z.array(distributionPackageQuantity).optional(),
+  productsToOutbound:z.array(productQuantity).optional()
+}).strict().refine(
+  value=>Object.values(value).some(v=>v!==undefined),
+  {message:'At least one mutable outbound-order field must be provided'}
+);
