@@ -24,6 +24,13 @@ import {
   fbaPlanNameSchema,
   fbaShipmentNameSchema
 } from './schemas/fba-inbound.js';
+import {
+  awdInboundPackagesBodySchema,
+  awdCreateInboundBodySchema,
+  awdTransportBodySchema,
+  awdCreateOutboundBodySchema,
+  awdCreateReplenishmentBodySchema
+} from './schemas/awd.js';
 import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
@@ -727,7 +734,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Check AWD inbound eligibility.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown()
+      body:awdInboundPackagesBodySchema
     })
   },async input=>toolResult(await runtime().awd.checkInboundEligibility(
     input.marketplaceId,input.body
@@ -737,7 +744,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Create an AWD inbound order. Requires one-time owner approval.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:awdCreateInboundBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().awd.createInbound(
@@ -824,7 +831,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
-      body:z.unknown(),
+      body:awdTransportBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().awd.updateInboundShipmentTransport(
@@ -845,7 +852,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Create an AWD outbound order. Requires one-time owner approval.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:awdCreateOutboundBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().awd.createOutbound(
@@ -899,7 +906,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Create an AWD replenishment order. Requires one-time owner approval.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:awdCreateReplenishmentBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().awd.createReplenishmentOrder(
