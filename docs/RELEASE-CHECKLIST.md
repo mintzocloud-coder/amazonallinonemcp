@@ -19,8 +19,8 @@ implementation and a seller-account-certified release.
 - [x] Docker production packaging
 - [x] Health/readiness/protected Prometheus metrics
 - [x] Node 22/24 CI
-- [x] Tool-surface duplicate/legacy-Ads guard
-- [x] 200+ MCP tool surface
+- [x] Tool-surface duplicate/legacy-Ads/current-contract guard
+- [x] 244 unique MCP tool surface with a 240-tool CI regression floor
 - [x] Orders v2026-01-01
 - [x] Listings PATCH/PUT safety and Product Type validation
 - [x] Fulfillment Inbound v2024-03-20
@@ -43,16 +43,20 @@ Completed or substantially covered:
 - [x] Notifications destinations/subscriptions
 - [x] Reports cancellation
 - [x] Feeds cancellation and durable processing state
+- [x] FBA Inbound direct writes via async operation status or authoritative GET
+- [x] Easy Ship create/update read-back verification
+- [x] Shipping v2 purchase response evidence and explicit pending cancellation
+      semantics where no authoritative status GET exists
+- [x] External Fulfillment package/invoice/label/process read-back verification
 
 Remaining:
 
-- [ ] Finish authoritative postcondition verification for every remaining
-      consequential Shipping/Easy Ship/FBA Inbound/Services/External
-      Fulfillment mutation where Amazon exposes a reliable read-back/status
-      operation.
-- [ ] For operations whose effect is asynchronous or has no authoritative GET,
-      return explicit pending/accepted evidence rather than claiming verified
-      completion.
+- [ ] Finish authoritative postcondition verification for the remaining
+      Services and helper mutations where Amazon exposes a reliable
+      read-back/status operation.
+- [x] For reviewed operations whose effect is asynchronous or has no
+      authoritative GET, return explicit pending/accepted evidence rather than
+      claiming verified completion.
 
 ## Typed request schemas
 
@@ -60,13 +64,13 @@ Remaining:
 - [x] Sponsored Products writes
 - [x] Messaging attachment actions
 - [x] Supply Sources create/update/status
-- [ ] Replace remaining generic write bodies in AWD with official typed schemas
-- [ ] Replace remaining generic write bodies in Services API with official typed
-      schemas
-- [ ] Replace remaining generic write bodies in External Fulfillment with
-      official typed schemas
-- [ ] Finish typed schemas for remaining Shipping/Easy Ship/FBA Inbound helper
-      mutations where model-driven schemas are not already present
+- [x] AWD core write bodies from official model contracts
+- [x] Services API request bodies from official model contracts
+- [x] External Fulfillment write bodies from official model contracts
+- [x] Shipping v2 and Easy Ship request bodies
+- [x] FBA Inbound direct-write helper bodies
+- [x] CI allowlist for the eight remaining intentionally dynamic schema uses;
+      new unreviewed `z.unknown()` MCP inputs fail CI
 
 ## Amazon Ads
 
@@ -79,8 +83,11 @@ Remaining:
       Ads API specification, including query/create/update/delete for
       campaigns, ad groups, ads and targets with approval/idempotency/read-back
       controls
-- [ ] Add current Sponsored Display / display-ads management only from current
-      Amazon contracts
+- [x] Add the current Amazon-owned Sponsored Display v3 verified core subset:
+      campaign/ad-group list+create, product-ad reads, target reads, manual
+      audience-target create and audience taxonomy
+- [ ] Extend Sponsored Display update/archive and seller-specific product-ad
+      writes only after a current Amazon-owned contract is verified
 - [ ] Add Ads sandbox/account integration tests for the configured advertiser
       profiles
 
