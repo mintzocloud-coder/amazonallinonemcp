@@ -40,6 +40,7 @@ import { SolicitationsService } from './domains/solicitations.js';
 import { ProductFeesService } from './domains/product-fees.js';
 import { CustomerFeedbackService } from './domains/customer-feedback.js';
 import { MerchantFulfillmentService } from './domains/merchant-fulfillment.js';
+import { ServicesService } from './domains/services.js';
 import { FileEventStore } from './events/store.js';
 import { NotificationEventsService } from './events/service.js';
 
@@ -125,6 +126,7 @@ export function createRuntimeForSession(
     fbaInbound: new FbaInboundV2024(client),
     fbaInboundEligibility: new FbaInboundEligibilityService(client),
     merchantFulfillment: new MerchantFulfillmentService(client),
+    services: new ServicesService(client),
     reports: new ReportsService(client, jobs, sellerId),
     notificationSubscriptions: new NotificationSubscriptionsService(client),
     notificationDestinations: new NotificationDestinationsService(grantlessNotificationsClient),
