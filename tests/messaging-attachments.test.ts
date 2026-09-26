@@ -25,7 +25,7 @@ describe('MessagingAttachmentService',()=>{
           ]
         }
       }),
-      sendAllowedAction:vi.fn().mockResolvedValue({ok:true})
+      sendAttachmentAction:vi.fn().mockResolvedValue({ok:true})
     };
     const uploads={
       createAndUpload:vi.fn().mockResolvedValue({
@@ -55,7 +55,7 @@ describe('MessagingAttachmentService',()=>{
         contentType:'application/pdf'
       })
     );
-    expect(messaging.sendAllowedAction).toHaveBeenCalledWith(
+    expect(messaging.sendAttachmentAction).toHaveBeenCalledWith(
       'ATVPDKIKX0DER',
       '/messaging/v1/orders/ORDER-1/messages/legalDisclosure?marketplaceIds=ATVPDKIKX0DER',
       {
@@ -75,7 +75,7 @@ describe('MessagingAttachmentService',()=>{
           href:'/messaging/v1/orders/ORDER-1/messages/confirmOrderDetails?marketplaceIds=ATVPDKIKX0DER'
         }]
       }),
-      sendAllowedAction:vi.fn()
+      sendAttachmentAction:vi.fn()
     };
     const uploads={createAndUpload:vi.fn()};
     const service=new MessagingAttachmentService(messaging as any,uploads as any);
@@ -94,7 +94,7 @@ describe('MessagingAttachmentService',()=>{
     )).rejects.toThrow(/did not advertise/);
 
     expect(uploads.createAndUpload).not.toHaveBeenCalled();
-    expect(messaging.sendAllowedAction).not.toHaveBeenCalled();
+    expect(messaging.sendAttachmentAction).not.toHaveBeenCalled();
   });
 
   it('requires runtime approval before the final message send',async()=>{
@@ -102,7 +102,7 @@ describe('MessagingAttachmentService',()=>{
       getActionsForOrder:vi.fn().mockResolvedValue({
         href:'/messaging/v1/orders/ORDER-1/messages/invoice?marketplaceIds=ATVPDKIKX0DER'
       }),
-      sendAllowedAction:vi.fn()
+      sendAttachmentAction:vi.fn()
     };
     const uploads={
       createAndUpload:vi.fn().mockResolvedValue({
@@ -124,6 +124,6 @@ describe('MessagingAttachmentService',()=>{
       true
     )).rejects.toThrow(/Runtime owner approval required/);
 
-    expect(messaging.sendAllowedAction).not.toHaveBeenCalled();
+    expect(messaging.sendAttachmentAction).not.toHaveBeenCalled();
   });
 });
