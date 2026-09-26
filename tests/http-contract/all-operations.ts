@@ -48,6 +48,7 @@ import * as supplySources from '../../src/domains/supply-sources.js';
 import * as transfers from '../../src/domains/transfers.js';
 import * as uploads from '../../src/domains/uploads.js';
 import * as adsClient from '../../src/ads/client.js';
+import * as amc from '../../src/ads/amc.js';
 import * as billing from '../../src/ads/billing.js';
 import * as brandStores from '../../src/ads/brand-stores.js';
 import * as marketingStream from '../../src/ads/marketing-stream.js';
@@ -107,6 +108,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   transfers,
   uploads,
   adsClient,
+  amc,
   billing,
   brandStores,
   marketingStream,

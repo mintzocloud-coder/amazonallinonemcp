@@ -95,6 +95,16 @@ Implemented:
   manual audience-target creation and SD audience-taxonomy reads
 - Sponsored Display creates use one-time owner approval, mutation idempotency
   and post-create read-back verification
+- Amazon Marketing Cloud (AMC) clean-room analytics: workflow
+  create/list/get/update/delete and schedule create/list/get/update against
+  officially verified `/amc/reporting/{instanceId}/...` endpoints, plus
+  audience terms-status and audience-metadata reads. AMC requires a provisioned
+  instance and advertiser access (India is in Amazon's published AMC
+  availability list); workflow executions and audience writes are deliberately
+  withheld — see docs/ADS-CONTRACT-SOURCES.md
+- Amazon Marketing Stream subscription management (create/list/get/update via
+  `/streams/subscriptions`); no dataset-discovery or event-pull endpoints exist
+  in the official contract — Stream is push-based to the tenant's SQS/Firehose
 
 Deliberately not copied from older open-source servers:
 
@@ -143,6 +153,13 @@ Amazon-owned mutation contract is verified. See
   controls and must not be exposed as a generic model write.
 - Raw restricted PII/RDT material.
 - Sandbox-only External Fulfillment Location creation.
+- Amazon DSP campaign management: access requires self-service DSP with
+  advertiser consent beyond standard Ads API approval, and no exact official
+  DSP method + path contract was verifiable — documented in
+  docs/ADS-CONTRACT-SOURCES.md as a future lead.
+- AMC workflow executions (on-demand runs) and AMC audience writes: official
+  paths referenced but exact request contracts not verifiable — see
+  docs/ADS-CONTRACT-SOURCES.md.
 
 ## Remaining production work
 

@@ -4,6 +4,7 @@ import type { AdsRuntime } from '../ads/runtime.js';
 import { guardToolHandler } from './result.js';
 import { PortfoliosService } from '../ads/portfolios.js';
 import { MarketingStreamService } from '../ads/marketing-stream.js';
+import { AmcService } from '../ads/amc.js';
 import { RecommendationsService } from '../ads/recommendations.js';
 import { BrandStoresService } from '../ads/brand-stores.js';
 import { BillingService } from '../ads/billing.js';
@@ -1936,6 +1937,242 @@ export function registerAdsTools(
     const ads=runtime();
     return await new MarketingStreamService(ads.client).updateSubscription(
       input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- Amazon Marketing Cloud (AMC) ----
+  // AMC is Amazon's clean-room SQL analytics surface. It requires a provisioned
+  // AMC instance (instanceId) and advertiser access; it is NOT available on
+  // every Ads profile automatically. India is in Amazon's published AMC
+  // availability list. Queries run via schedules; results land in the
+  // instance's S3 bucket. There is deliberately no on-demand execution tool:
+  // the official guides reference workflow executions but publish no exact
+  // method + path that could be verified, so no endpoint is wired.
+  const amcContextSchema={
+    advertiserId:z.string().min(1).optional(),
+    marketplaceId:z.string().min(1).optional()
+  };
+
+  server.registerTool('ads_amc_create_workflow',{
+    description:
+      'Create an Amazon Marketing Cloud SQL workflow (a reusable named SQL query) on an AMC instance. Requires profileId (find via ads_list_profiles), instanceId (your provisioned AMC instance), workflowId (letters, digits, ".", "-", "_" only), sqlQuery (single-line SQL), approved true; optional aggregation-threshold columns distinctUserCountColumn, filteredMetricsDiscriminatorColumn, filteredReasonColumn, plus optional advertiserId/marketplaceId. Mutating: creates an AMC asset. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      workflowId:z.string().min(1),
+      sqlQuery:z.string().min(1),
+      distinctUserCountColumn:z.string().min(1).optional(),
+      filteredMetricsDiscriminatorColumn:z.string().min(1).optional(),
+      filteredReasonColumn:z.string().min(1).optional(),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads AMC create workflow' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).createWorkflow(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_list_workflows',{
+    description:
+      'List AMC SQL workflows on an AMC instance. Use this to FIND a workflowId before getting, updating or scheduling it. Requires profileId (find via ads_list_profiles) and instanceId; optional advertiserId/marketplaceId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC list workflows' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).listWorkflows(
+      input.profileId,
+      input.instanceId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_get_workflow',{
+    description:
+      'Fetch exactly one AMC SQL workflow by its workflowId, including its SQL. Use the list tool to FIND workflows; use this only when you already have the ID. Requires profileId (find via ads_list_profiles), instanceId and workflowId; optional advertiserId/marketplaceId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      workflowId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC get workflow' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).getWorkflow(
+      input.profileId,
+      input.instanceId,
+      input.workflowId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_update_workflow',{
+    description:
+      'Update an AMC SQL workflow\'s query (and optional aggregation-threshold columns). Requires profileId (find via ads_list_profiles), instanceId, workflowId, sqlQuery, approved true; optional advertiserId/marketplaceId. Mutating: changes AMC analytics assets. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      workflowId:z.string().min(1),
+      sqlQuery:z.string().min(1),
+      distinctUserCountColumn:z.string().min(1).optional(),
+      filteredMetricsDiscriminatorColumn:z.string().min(1).optional(),
+      filteredReasonColumn:z.string().min(1).optional(),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC update workflow' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).updateWorkflow(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_delete_workflow',{
+    description:
+      'Delete an AMC SQL workflow. There is no archive state — deletion is permanent. Requires profileId (find via ads_list_profiles), instanceId, workflowId, approved true; optional advertiserId/marketplaceId. Destructive and irreversible: requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      workflowId:z.string().min(1),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC delete workflow' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).deleteWorkflow(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_create_schedule',{
+    description:
+      'Create an AMC schedule that runs a workflow\'s SQL on a cadence and writes results to the instance S3 bucket. Requires profileId (find via ads_list_profiles), instanceId, scheduleId, workflowId, approved true; optional aggregationPeriod (e.g. Weekly), aggregationStartDay (e.g. Tuesday), aggregationHourUtc (0-23, hours after midnight UTC), scheduleEnabled, advertiserId, marketplaceId. Mutating: starts recurring query runs. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      scheduleId:z.string().min(1),
+      workflowId:z.string().min(1),
+      aggregationPeriod:z.string().min(1).optional(),
+      aggregationStartDay:z.string().min(1).optional(),
+      aggregationHourUtc:z.number().int().min(0).max(23).optional(),
+      scheduleEnabled:z.boolean().optional(),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads AMC create schedule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).createSchedule(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_list_schedules',{
+    description:
+      'List AMC schedules on an AMC instance. Use this to FIND a scheduleId before getting or updating it. Requires profileId (find via ads_list_profiles) and instanceId; optional advertiserId/marketplaceId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC list schedules' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).listSchedules(
+      input.profileId,
+      input.instanceId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_get_schedule',{
+    description:
+      'Fetch exactly one AMC schedule by its scheduleId. Use the list tool to FIND schedules; use this only when you already have the ID. Requires profileId (find via ads_list_profiles), instanceId and scheduleId; optional advertiserId/marketplaceId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      scheduleId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC get schedule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).getSchedule(
+      input.profileId,
+      input.instanceId,
+      input.scheduleId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_update_schedule',{
+    description:
+      'Update an AMC schedule (cadence, enabled flag, linked workflow). Requires profileId (find via ads_list_profiles), instanceId, scheduleId, approved true; optional aggregationPeriod, aggregationStartDay, aggregationHourUtc, scheduleEnabled, advertiserId, marketplaceId. Mutating: changes when queries run. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      instanceId:z.string().min(1),
+      scheduleId:z.string().min(1),
+      aggregationPeriod:z.string().min(1).optional(),
+      aggregationStartDay:z.string().min(1).optional(),
+      aggregationHourUtc:z.number().int().min(0).max(23).optional(),
+      scheduleEnabled:z.boolean().optional(),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC update schedule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).updateSchedule(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_get_audience_terms',{
+    description:
+      'Read the AMC audience-connection terms status for an advertiser (whether AMC Terms were accepted — required before uploading audience records). Requires profileId (find via ads_list_profiles); optional advertiserId/marketplaceId. Read-only. Terms acceptance itself is intentionally not exposed: it is a legal action that needs explicit owner sign-off outside this tool.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC get audience terms' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).getTerms(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_get_audience_metadata',{
+    description:
+      'Fetch one AMC data-provider audience\'s metadata by its audienceId. Requires profileId (find via ads_list_profiles) and audienceId; optional advertiserId/marketplaceId. Read-only. Audience write operations (create/update metadata, lookalike, record uploads) are intentionally not exposed: their exact request schemas are not published in the verified official guides.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      audienceId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC get audience metadata' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).getAudienceMetadata(
+      input.profileId,
+      input.audienceId,
       input
     );
   }));
