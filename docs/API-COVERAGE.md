@@ -1,92 +1,139 @@
 # API Coverage
 
-## Implemented and wired to MCP
+## Current MCP surface
+
+The repository currently registers **200+ unique MCP tools** across SP-API and
+Amazon Ads with a CI guard that fails on duplicate tool names or accidental
+reintroduction of legacy Sponsored Brands v2/hs endpoints.
 
 ### Commerce, catalog, listing and inventory
-- Orders API v2026-01-01: search/get with includedData
+
+- Orders API v2026-01-01: search/get with current includedData model
 - Catalog Items v2022-04-01
 - Listings Items v2021-08-01: get/search/PUT/PATCH/delete
-- Correct `patches[]` semantics and VALIDATION_PREVIEW default
-- Product Type Definitions + enforced listing schema lookup
-- Listings Restrictions including `productType`
+- Correct `patches[]` semantics and VALIDATION_PREVIEW support
+- Product Type Definitions + listing schema lookup/validation
+- Listings Restrictions including productType
 - JSON_LISTINGS_FEED upload/submit/list/get/cancel/document
+- Durable JSON Listings Feed jobs
 - FBA Inventory summaries
 - Sales order metrics
-- Product Pricing v2022-05-01 batch competitive/featured-offer flows
-- Product Fees v0
-- Customer Feedback v2024-06-01 review topics/trends
+- Product Pricing v2022-05-01
+- Product Fees
+- Customer Feedback v2024-06-01
 - Sellers marketplace participations/account
 
 ### Finance and analytics
+
 - Finances v2024-06-19 transactions
 - Finances Invoices v2026-06-25
-- Seller Wallet read-only account/balance/transactions
+- Seller Wallet read-only accounts/balances/transactions
 - Reports v2021-06-30 list/create/get/cancel/document
 - Seller-scoped durable report jobs
-- Data Kiosk query create/get/list
-- Replenishment metrics
+- Data Kiosk create/get/list + durable query jobs
+- Replenishment offer and selling-partner metrics
 
-### Fulfillment and shipping
-- Fulfillment Inbound v2024-03-20 full domain lifecycle:
+### Fulfillment, logistics and services
+
+- Fulfillment Inbound v2024-03-20 lifecycle:
   plans, items, shipments, packing, placement, transportation, prep,
   compliance, tracking, labels, delivery windows and async operations
 - FBA Inbound Eligibility
-- Fulfillment Outbound / MCF preview/create/get/update/cancel/return/tracking
+- Fulfillment Outbound / MCF preview/list/get/create/update/cancel/return/tracking
 - Merchant Fulfillment / Buy Shipping v0 with internal short-lived RDT handling
-- Shipping API v2: rates, purchase/direct-purchase/one-click, tracking,
+- Shipping API v2: rates, purchase/direct purchase/one-click, tracking,
   documents, cancel, additional-input schemas and carrier-account helpers
-- Easy Ship v2022-03-23: handover slots, get/create/update/bulk package flows
-- AWD inventory/inbound shipment reads
-- Supply Sources
-- External Fulfillment v2024-09-11 verified shipment/inventory/return operations
+- Easy Ship v2022-03-23
+- AWD v2024-05-09 full verified lifecycle including inbound, outbound,
+  replenishment, eligibility, shipment labels and transport updates
+- Supply Sources lifecycle
+- External Fulfillment v2024-09-11 shipment/inventory/return operations
+- Services API v1: service jobs, appointments, capacity, schedules,
+  reservations, appointment slots and document upload destinations
+
+The External Fulfillment Location v2026-07-30 model currently exposes only
+`createSandboxLocation`; it is intentionally excluded from the production MCP
+surface.
 
 ### Engagement and events
+
 - Messaging action discovery and guarded action execution
+- Uploads -> Messaging attachment workflow for Amazon-advertised attachment
+  actions, with strict schemas and owner approval
 - Solicitations action discovery and guarded action execution
-- A+ Content search/create/update/ASIN relations/approval submission
-- Notifications subscriptions with `filterExpression`
-- Grantless Notifications destinations using `sellingpartnerapi::notifications`
-- Notification ingestion fingerprint/deduplication primitive
-- Upload destination adapter
+- A+ Content search/get/create/update/ASIN relations/approval submission
+- Notifications subscriptions with filterExpression
+- Grantless Notifications destinations
+- Durable SQS notification ingestion with fingerprint deduplication
+- Encrypted event store, retries, local dead-letter state and optional
+  PII-redacted HMAC-signed proactive webhook delivery
+
+### Amazon Ads
+
+Implemented:
+
+- Separate Amazon Ads OAuth/session boundary
+- Regional NA/EU/FE profile discovery
+- Sponsored Products campaign/ad-group/keyword/target/product-ad reads
+- Approval-gated Sponsored Products campaign/ad-group/keyword writes
+- Persistent mutation idempotency and read-back verification for SP writes
+- Official Amazon Ads MCP eligibility tools
+- Official Amazon Ads MCP unified reporting create/retrieve workflows
+
+Deliberately not copied from older open-source servers:
+
+- Sponsored Brands legacy `/v2/hs/*` management endpoints. Amazon now
+  documents Sponsored Brands v4 capabilities; CI prevents accidental use of
+  legacy v2/hs paths.
+
+Sponsored Brands v4 and current Sponsored Display management should be added
+only from verified current Amazon Ads contracts, not by copying legacy
+community endpoints.
 
 ## Production safety foundation
 
 - Seller Central OAuth for remote Streamable HTTP MCP
-- Encrypted persistent OAuth/session store
-- Marketplace participation binding per authenticated seller
-- NA/EU/FE marketplace endpoint routing
-- Operation-specific adaptive rate limiting using Amazon response headers
+- Encrypted persistent Seller Central and Ads OAuth/session stores
+- Encrypted durable job and notification-event stores
+- Seller/marketplace/profile scope binding
+- NA/EU/FE marketplace and Ads routing
+- Operation-specific adaptive rate limiting
 - LWA 401 refresh and bounded retry/backoff
 - No blind retry of ambiguous non-idempotent writes
 - Persistent duplicate/ambiguous mutation ledger
-- Runtime owner approval tokens bound to tool + seller + marketplace
-- One-time approval replay prevention
+- Runtime one-time owner approval tokens bound to tool + seller + resource scope
+- Approval replay prevention
 - Default MCP response PII/secret redaction
 - Internal RDT broker; raw RDT never returned through MCP
-- Durable append-only request evidence/audit records using digests, not raw payloads
-- Listing write read-back verification
+- Append-only evidence/audit digests rather than raw request payloads
+- Listing and Sponsored Products write read-back verification
+- Durable SQS notification processing
+- Health, readiness and protected Prometheus metrics
+- Docker packaging with non-root/read-only runtime
 - CI on Node 22 and Node 24
+- Optional live SP-API integration smoke suite
 
-## Deliberately not exposed yet
+## Deliberately not exposed
 
-- Seller Wallet money-transfer initiation: requires the dedicated signing/WAC
-  controls and must not be exposed as a generic LLM write.
-- Raw restricted PII/RDT material: remains internal.
-- Sandbox-only External Fulfillment mutation helpers are not part of the
-  production tool surface.
+- Seller Wallet money-transfer initiation: requires dedicated signing/WAC
+  controls and must not be exposed as a generic model write.
+- Raw restricted PII/RDT material.
+- Sandbox-only External Fulfillment Location creation.
 
-## Remaining implementation work
+## Remaining production work
 
-- Amazon Ads API: separate Ads OAuth/profile/account boundary and Ads tool families
-- Persistent notification receiver/worker for SQS/EventBridge with durable event store
-- Durable Data Kiosk / Feed polling jobs and result materialization
-- Uploads + Messaging attachment end-to-end MCP workflow
-- Postcondition verification for every high-risk write family, not only Listings
-- Strong request schemas for remaining generic `body: unknown` write operations
-- Sandbox/integration contract tests against configured Amazon developer accounts
-- Production persistence adapters (Postgres/Redis/KMS or equivalent) for multi-instance deployments
-- Metrics/health telemetry and structured operational alerts
+- Sponsored Brands v4 management from verified current Amazon Ads contracts
+- Current Sponsored Display management from verified current Amazon Ads
+  contracts
+- Strong typed request schemas for remaining generic `body: unknown`
+  operations
+- Postcondition/read-back verification coverage for every consequential write
+  family
+- Live sandbox/integration certification for the exact target seller account,
+  roles and marketplaces
+- Distributed persistence/KMS adapters before active-active multi-instance
+  deployment
 
-No capability should be called production-ready until its required Amazon roles,
-credentials, sandbox/integration tests, approval policy and post-write verification
-have been configured for the target seller account.
+A capability is not considered production-certified for a seller account until
+its Amazon roles, credentials, required approvals, live/sandbox contract tests
+and post-write verification have been configured and validated.
