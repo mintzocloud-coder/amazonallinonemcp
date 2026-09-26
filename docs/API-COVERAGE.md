@@ -151,8 +151,9 @@ Amazon-owned mutation contract is verified. See
   contracts (Product Type/JSON Listings Feed, notification filters,
   rate-specific Shipping v2 additional inputs, and Amazon-owned Ads MCP/report
   payloads); CI rejects new unreviewed uses
-- Finish authoritative postcondition/read-back coverage for the few remaining
-  consequential writes where Amazon exposes a reliable read/status operation
+- Services job mutations with reliable service-job read-back are verified;
+  Services resource/reservation writes without an authoritative same-shape GET
+  return explicit pending evidence rather than claiming completion
 - Live sandbox/integration certification for the exact target seller account,
   roles and marketplaces
 - Distributed persistence/KMS adapters before active-active multi-instance
