@@ -20,6 +20,38 @@ export interface NotificationEventRecord {
   nextAttemptAt?:string;
 }
 
+export interface NotificationEventStore {
+  putIfAbsent(
+    record:NotificationEventRecord
+  ):Promise<{created:boolean;record:NotificationEventRecord}>;
+  get(
+    id:string,
+    sellerId?:string
+  ):Promise<NotificationEventRecord|undefined>;
+  list(
+    sellerId:string,
+    input:{status?:EventStatus;limit?:number;after?:string}
+  ):Promise<NotificationEventRecord[]>;
+  mark(
+    id:string,
+    sellerId:string,
+    patch:Partial<
+      Pick<
+        NotificationEventRecord,
+        'status'|'attempts'|'lastError'|'nextAttemptAt'
+      >
+    >
+  ):Promise<NotificationEventRecord>;
+  nextPending(
+    sellerId:string,
+    now?:Date
+  ):Promise<NotificationEventRecord|undefined>;
+  claimNext(
+    sellerId:string,
+    now?:Date
+  ):Promise<NotificationEventRecord|undefined>;
+}
+
 interface Snapshot {
   events:Record<string,NotificationEventRecord>;
   order:string[];
@@ -27,7 +59,7 @@ interface Snapshot {
 
 const EMPTY:Snapshot={events:{},order:[]};
 
-export class FileEventStore {
+export class FileEventStore implements NotificationEventStore {
   constructor(
     private readonly filePath:string,
     private readonly envelope?:AesGcmEnvelope
@@ -119,6 +151,34 @@ export class FileEventStore {
       return record;
     }
     return undefined;
+  }
+
+  async claimNext(
+    sellerId:string,
+    now=new Date()
+  ):Promise<NotificationEventRecord|undefined> {
+    return withFileMutex(this.filePath,async()=>{
+      const state=await this.readSnapshot();
+      for(const id of state.order){
+        const record=state.events[id];
+        if(!record||record.sellerId!==sellerId)continue;
+        if(record.status!=='pending'&&record.status!=='failed')continue;
+        if(record.nextAttemptAt&&new Date(record.nextAttemptAt)>now)continue;
+
+        const claimed:NotificationEventRecord={
+          ...record,
+          status:'processing',
+          attempts:record.attempts+1,
+          lastError:undefined,
+          nextAttemptAt:undefined,
+          updatedAt:new Date().toISOString()
+        };
+        state.events[id]=claimed;
+        await this.writeSnapshot(state);
+        return claimed;
+      }
+      return undefined;
+    });
   }
 
   private async readSnapshot():Promise<Snapshot> {
