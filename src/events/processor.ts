@@ -26,8 +26,10 @@ export class NotificationProcessor {
     const handler=this.handlers.get(record.event.notificationType);
     if(!handler){
       return this.store.mark(record.id,sellerId,{
-        status:'succeeded',
-        lastError:undefined
+        status:'pending',
+        attempts:record.attempts,
+        lastError:`No handler registered for ${record.event.notificationType}`,
+        nextAttemptAt:new Date(Date.now()+5*60_000).toISOString()
       });
     }
 
