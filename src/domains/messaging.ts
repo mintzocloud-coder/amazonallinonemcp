@@ -1,6 +1,9 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import {
+  validateGenericMessagingBody
+} from './messaging-contracts.js';
 
 const ACTIONS:OperationDescriptor={
   id:'messaging.getMessagingActionsForOrder.v1',
@@ -11,13 +14,78 @@ const ACTIONS:OperationDescriptor={
   defaultBurst:5
 };
 
+function collectHrefs(
+  value:unknown,
+  out=new Set<string>()
+):Set<string> {
+  if(Array.isArray(value)){
+    for(const item of value)collectHrefs(item,out);
+    return out;
+  }
+
+  if(!value||typeof value!=='object')return out;
+
+  for(const [key,item] of Object.entries(
+    value as Record<string,unknown>
+  )){
+    if(key==='href'&&typeof item==='string'){
+      out.add(item);
+      continue;
+    }
+    collectHrefs(item,out);
+  }
+
+  return out;
+}
+
+function normalizePath(href:string):string {
+  return new URL(
+    href,
+    'https://sellingpartnerapi-na.amazon.com'
+  ).pathname;
+}
+
+function parseActionPath(pathname:string):{
+  amazonOrderId:string;
+  actionName:string;
+} {
+  const match=pathname.match(
+    /^\/messaging\/v1\/orders\/([^/]+)\/messages\/([^/]+)$/
+  );
+
+  if(!match){
+    throw new Error(
+      'Refusing messaging path outside an order message action'
+    );
+  }
+
+  return {
+    amazonOrderId:decodeURIComponent(match[1]),
+    actionName:decodeURIComponent(match[2])
+  };
+}
+
 export class MessagingService {
   constructor(private readonly client:AmazonClient) {}
 
-  getActionsForOrder(marketplaceId:string,amazonOrderId:string) {
+  getActionsForOrder(
+    marketplaceId:string,
+    amazonOrderId:string
+  ) {
     return this.client.request(
-      {...ACTIONS,path:ACTIONS.path.replace('{amazonOrderId}',encodeURIComponent(amazonOrderId))},
-      marketplaceId,{query:{marketplaceIds:marketplaceId}}
+      {
+        ...ACTIONS,
+        path:ACTIONS.path.replace(
+          '{amazonOrderId}',
+          encodeURIComponent(amazonOrderId)
+        )
+      },
+      marketplaceId,
+      {
+        query:{
+          marketplaceIds:marketplaceId
+        }
+      }
     );
   }
 
@@ -27,22 +95,67 @@ export class MessagingService {
     body:unknown,
     approved=false
   ) {
-    assertExecutionAllowed({risk:'high-risk-write',approved});
-    const parsed=new URL(actionHref,'https://sellingpartnerapi-na.amazon.com');
-    if(!parsed.pathname.startsWith('/messaging/v1/orders/')) {
-      throw new Error('Refusing messaging path outside Messaging API');
+    const parsed=new URL(
+      actionHref,
+      'https://sellingpartnerapi-na.amazon.com'
+    );
+
+    const {
+      amazonOrderId,
+      actionName
+    }=parseActionPath(parsed.pathname);
+
+    const validatedBody=
+      validateGenericMessagingBody(
+        actionName,
+        body
+      );
+
+    const advertised=
+      await this.getActionsForOrder(
+        marketplaceId,
+        amazonOrderId
+      );
+
+    const allowedPaths=new Set(
+      [...collectHrefs(advertised)]
+        .map(normalizePath)
+    );
+
+    if(!allowedPaths.has(parsed.pathname)){
+      throw new Error(
+        'Amazon did not advertise this Messaging action for the order'
+      );
     }
+
+    // Approval is checked immediately before the consequential POST,
+    // after Amazon-advertised action discovery and body validation.
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
     const operation:OperationDescriptor={
-      id:'messaging.executeAllowedAction.v1',
+      id:
+        'messaging.executeAllowedAction.'+
+        actionName+
+        '.v1',
       method:'POST',
       path:parsed.pathname,
       risk:'high-risk-write',
       defaultRatePerSecond:1,
       defaultBurst:5
     };
-    const query:Record<string,string>={};
-    parsed.searchParams.forEach((v,k)=>{query[k]=v;});
-    if(!query.marketplaceIds) query.marketplaceIds=marketplaceId;
-    return this.client.request(operation,marketplaceId,{query,body});
+
+    return this.client.request(
+      operation,
+      marketplaceId,
+      {
+        query:{
+          marketplaceIds:marketplaceId
+        },
+        body:validatedBody
+      }
+    );
   }
 }
