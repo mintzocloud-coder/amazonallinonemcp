@@ -106,7 +106,9 @@ export class AdsClient {
         throw new AdsDuplicateMutationError(
           previous.state === 'ambiguous'
             ? 'Identical Ads mutation is blocked because a previous attempt has unknown outcome'
-            : 'Identical Ads mutation already completed within the idempotency window'
+            : previous.state === 'inflight'
+              ? 'Identical Ads mutation is already in progress on another request'
+              : 'Identical Ads mutation already completed within the idempotency window'
         );
       }
     }
@@ -125,6 +127,7 @@ export class AdsClient {
 
     const retries = init.retries ?? 4;
     let refreshed = false;
+    let mutationReserved=false;
 
     for (let attempt = 0; attempt <= retries; attempt++) {
       await this.limiter.acquire(operation.id, {
@@ -133,6 +136,27 @@ export class AdsClient {
       });
 
       const token = await this.tokenProvider.getAccessToken();
+      if(
+        mutationKey &&
+        this.idempotency &&
+        !mutationReserved &&
+        this.idempotency.store.reserve
+      ){
+        const reserved=await this.idempotency.store.reserve(
+          mutationKey,
+          {
+            state:'inflight',
+            expiresAt:Date.now()+this.idempotency.windowMs
+          } satisfies MutationIdempotencyRecord
+        );
+        if(!reserved){
+          recordApiResult('ads',operation.id,'duplicate');
+          throw new AdsDuplicateMutationError(
+            'Identical Ads mutation is already in progress or was completed by another request'
+          );
+        }
+        mutationReserved=true;
+      }
       let response: Response;
       try {
         response = await fetch(url, {
@@ -245,6 +269,9 @@ export class AdsClient {
             `Amazon Ads API ${response.status}`
           );
         }
+        if(mutationKey&&!serverError){
+          await this.releaseMutation(mutationKey);
+        }
         await this.auditRecord(operation, {
           actionId,
           profileId,
@@ -288,6 +315,11 @@ export class AdsClient {
       500 * 2 ** attempt + Math.floor(Math.random() * 250)
     );
     await new Promise(resolve => setTimeout(resolve, delay));
+  }
+
+  private async releaseMutation(key:string):Promise<void> {
+    if(!this.idempotency?.store.delete)return;
+    await this.idempotency.store.delete(key);
   }
 
   private async markMutation(
