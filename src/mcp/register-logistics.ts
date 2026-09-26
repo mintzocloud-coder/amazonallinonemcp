@@ -37,6 +37,17 @@ import {
   updateFulfillmentOrderBodySchema,
   createFulfillmentReturnBodySchema
 } from './schemas/fulfillment-outbound.js';
+import {
+  easyShipListSlotsBodySchema,
+  easyShipCreatePackageBodySchema,
+  easyShipUpdatePackagesBodySchema,
+  easyShipBulkBodySchema
+} from './schemas/easy-ship.js';
+import {
+  merchantEligibleServicesBodySchema,
+  merchantAdditionalInputsBodySchema,
+  merchantCreateShipmentBodySchema
+} from './schemas/merchant-fulfillment.js';
 import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
@@ -260,9 +271,15 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   )));
 
   server.registerTool('easy_ship_create_scheduled_package',{
-    description:'Create an Easy Ship scheduled package. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().easyShip.createScheduledPackage(input.marketplaceId,input.body,input.approved)));
+    description:'Create an Easy Ship scheduled package. Requires one-time owner approval and authoritative order read-back verification.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:easyShipCreatePackageBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().easyShip.createScheduledPackage(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('list_awd_inventory',{
     description:'List AWD inventory.',
@@ -277,19 +294,35 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({marketplaceId:z.string().min(1),nextPageToken:z.string().optional(),pageSize:z.number().int().positive().optional()})
   },async input=>toolResult(await runtime().supplySources.list(input.marketplaceId,input.nextPageToken,input.pageSize)));
   server.registerTool('get_eligible_merchant_shipping_services',{
-    description:'Get Buy Shipping eligible services for a merchant-fulfilled order.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
-  },async input=>toolResult(await runtime().merchantFulfillment.eligibleServices(input.marketplaceId,input.body)));
+    description:'Get Buy Shipping eligible services using the official Merchant Fulfillment request schema.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:merchantEligibleServicesBodySchema
+    })
+  },async input=>toolResult(await runtime().merchantFulfillment.eligibleServices(
+    input.marketplaceId,input.body
+  )));
 
   server.registerTool('get_merchant_shipping_additional_inputs',{
-    description:'Get additional seller inputs required by a Buy Shipping service.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
-  },async input=>toolResult(await runtime().merchantFulfillment.additionalSellerInputs(input.marketplaceId,input.body)));
+    description:'Get additional seller inputs required by a Buy Shipping service using the official request schema.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:merchantAdditionalInputsBodySchema
+    })
+  },async input=>toolResult(await runtime().merchantFulfillment.additionalSellerInputs(
+    input.marketplaceId,input.body
+  )));
 
   server.registerTool('create_merchant_fulfillment_shipment',{
-    description:'Purchase a Merchant Fulfillment / Buy Shipping label. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().merchantFulfillment.createShipment(input.marketplaceId,input.body,input.approved)));
+    description:'Purchase a Merchant Fulfillment / Buy Shipping label. Requires one-time owner approval and verifies purchased shipment evidence.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:merchantCreateShipmentBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().merchantFulfillment.createShipment(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('get_merchant_fulfillment_shipment',{
     description:'Get Merchant Fulfillment shipment details using an internal short-lived RDT. Raw RDT is never exposed and PII is redacted before the MCP response.',
@@ -379,9 +412,14 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().shipping.getCarrierAccounts(input.marketplaceId,input.body,input.shippingBusinessId)));
 
   server.registerTool('easy_ship_list_handover_slots',{
-    description:'List Easy Ship handover slots.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
-  },async input=>toolResult(await runtime().easyShip.listHandoverSlots(input.marketplaceId,input.body)));
+    description:'List Easy Ship handover slots with the official request schema.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:easyShipListSlotsBodySchema
+    })
+  },async input=>toolResult(await runtime().easyShip.listHandoverSlots(
+    input.marketplaceId,input.body
+  )));
 
   server.registerTool('easy_ship_get_scheduled_package',{
     description:'Get Easy Ship scheduled package.',
@@ -389,14 +427,26 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().easyShip.getScheduledPackage(input.marketplaceId,input.query)));
 
   server.registerTool('easy_ship_update_scheduled_packages',{
-    description:'Update Easy Ship scheduled package(s). Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().easyShip.updateScheduledPackages(input.marketplaceId,input.body,input.approved)));
+    description:'Update Easy Ship scheduled packages. Requires one-time owner approval and bounded authoritative read-back verification.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:easyShipUpdatePackagesBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().easyShip.updateScheduledPackages(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('easy_ship_create_bulk_packages',{
-    description:'Create Easy Ship packages in bulk. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().easyShip.createScheduledPackageBulk(input.marketplaceId,input.body,input.approved)));
+    description:'Create Easy Ship packages in bulk. Requires one-time owner approval; every order must be accounted as scheduled or rejected.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:easyShipBulkBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().easyShip.createScheduledPackageBulk(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('external_fulfillment_list_shipments',{
     description:'List External Fulfillment shipments.',
