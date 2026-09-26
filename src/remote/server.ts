@@ -18,6 +18,9 @@ import { AdsOAuthController } from '../ads/oauth.js';
 import { withAdsSession, type AdsRegion } from '../ads/context.js';
 import { FileEventStore } from '../events/store.js';
 import { NotificationSqsWorker, parseSqsSources } from '../events/sqs-worker.js';
+import { NotificationProcessor } from '../events/processor.js';
+import { NotificationProcessorRunner } from '../events/runner.js';
+import { createNotificationWebhookHandler } from '../events/webhook-handler.js';
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
 
@@ -113,6 +116,28 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         maxMessages:Number(env.NOTIFICATION_SQS_MAX_MESSAGES || 10)
       })
     : undefined;
+
+  const notificationProcessorRunner=
+    env.NOTIFICATION_WEBHOOK_URL && notificationSources.length
+      ? new NotificationProcessorRunner(
+          new NotificationProcessor(
+            notificationEventStore,
+            new Map([
+              ['*',createNotificationWebhookHandler({
+                url:env.NOTIFICATION_WEBHOOK_URL,
+                secret:env.NOTIFICATION_WEBHOOK_SECRET,
+                timeoutMs:Number(env.NOTIFICATION_WEBHOOK_TIMEOUT_MS || 15000)
+              })]
+            ]),
+            Math.max(1,Number(env.NOTIFICATION_MAX_ATTEMPTS || 5))
+          ),
+          {
+            sellerIds:[...new Set(notificationSources.map(source=>source.sellerId))],
+            idleDelayMs:Number(env.NOTIFICATION_PROCESSOR_IDLE_MS || 1000),
+            errorDelayMs:Number(env.NOTIFICATION_PROCESSOR_ERROR_MS || 5000)
+          }
+        )
+      : undefined;
   const approvalAuthority=env.OWNER_APPROVAL_SECRET
     ? new ApprovalAuthority(
         decodeApprovalSecret(env.OWNER_APPROVAL_SECRET),
@@ -356,8 +381,21 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         error instanceof Error?error.message:String(error)
       );
     });
-    httpServer.once('close',()=>notificationWorker.stop());
   }
+
+  if(notificationProcessorRunner){
+    void notificationProcessorRunner.run().catch(error=>{
+      console.error(
+        'Amazon notification processor stopped:',
+        error instanceof Error?error.message:String(error)
+      );
+    });
+  }
+
+  httpServer.once('close',()=>{
+    notificationWorker?.stop();
+    notificationProcessorRunner?.stop();
+  });
 
   return httpServer;
 }
