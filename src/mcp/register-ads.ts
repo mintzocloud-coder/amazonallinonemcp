@@ -618,4 +618,111 @@ export function registerAdsTools(
     ));
   });
 
+
+  server.registerTool('ads_sb_create_campaign', {
+    description:
+      'Create one Sponsored Brands campaign through the current Amazon Ads Unified API. Requires one-time owner approval, mutation idempotency, and exact campaign read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      name: z.string().min(1),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      costType: z.enum(['CPC','CPM','FIXED_PRICE','VCPM']),
+      startDateTime: z.string().datetime(),
+      endDateTime: z.string().datetime().optional(),
+      brandId: z.string().min(1).optional(),
+      portfolioId: z.string().min(1).optional(),
+      budgetValue: z.number().positive(),
+      budgetRecurrence: z.enum(['DAILY','LIFETIME']).optional(),
+      kpi: z.enum([
+        'CLICKS',
+        'TOP_OF_SEARCH_IMPRESSION_SHARE'
+      ]).optional(),
+      bidStrategy: z.enum([
+        'MANUAL',
+        'SALES_UP_AND_DOWN'
+      ]).optional(),
+      placementBidAdjustments: z.array(z.object({
+        placement: z.enum([
+          'HOME_PAGE',
+          'PRODUCT_PAGE',
+          'REST_OF_SEARCH',
+          'TOP_OF_SEARCH'
+        ]),
+        percentage: z.number().int()
+      }).strict()).max(4).optional(),
+      approved: z.literal(true)
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.createCampaign(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_create_ad_group', {
+    description:
+      'Create one Sponsored Brands ad group through the Unified API. Requires one-time owner approval and exact ad-group read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignId: z.string().min(1),
+      name: z.string().min(1),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      approved: z.literal(true)
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.createAdGroup(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_create_target', {
+    description:
+      'Create one Sponsored Brands keyword, product-ASIN, or theme target through the Unified API. Requires one-time owner approval and exact target read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      target: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('KEYWORD'),
+          adGroupId: z.string().min(1),
+          keyword: z.string().min(1),
+          matchType: z.enum(['BROAD','EXACT','PHRASE']),
+          bid: z.number().positive().optional(),
+          negative: z.boolean().optional(),
+          state: z.enum(['ENABLED','PAUSED']).optional(),
+          approved: z.literal(true)
+        }).strict(),
+        z.object({
+          kind: z.literal('PRODUCT'),
+          adGroupId: z.string().min(1),
+          productId: z.string().min(1),
+          bid: z.number().positive().optional(),
+          negative: z.boolean().optional(),
+          state: z.enum(['ENABLED','PAUSED']).optional(),
+          approved: z.literal(true)
+        }).strict(),
+        z.object({
+          kind: z.literal('THEME'),
+          adGroupId: z.string().min(1),
+          matchType: z.enum([
+            'KEYWORDS_RELATED_TO_YOUR_BRAND',
+            'KEYWORDS_RELATED_TO_YOUR_LANDING_PAGES'
+          ]),
+          bid: z.number().positive().optional(),
+          negative: z.boolean().optional(),
+          state: z.enum(['ENABLED','PAUSED']).optional(),
+          approved: z.literal(true)
+        }).strict()
+      ])
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.createTarget(
+      input.profileId,
+      input.target
+    ));
+  });
+
 }
