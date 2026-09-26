@@ -2,6 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
 import { toolResult } from './result.js';
+import {
+  createSupplySourceBodySchema,
+  updateSupplySourceBodySchema,
+  updateSupplySourceStatusSchema
+} from './schemas/supply-sources.js';
 import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
@@ -564,7 +569,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Create a Supply Source. Requires one-time owner approval.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:createSupplySourceBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().supplySources.create(
@@ -576,7 +581,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       supplySourceId:z.string().min(1),
-      body:z.unknown(),
+      body:updateSupplySourceBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().supplySources.update(
@@ -588,7 +593,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       supplySourceId:z.string().min(1),
-      status:z.enum(['Active','Inactive']),
+      status:updateSupplySourceStatusSchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().supplySources.updateStatus(
