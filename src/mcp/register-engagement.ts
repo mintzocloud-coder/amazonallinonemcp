@@ -78,4 +78,24 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     input.marketplaceId,input.notificationType,input.subscriptionId,input.approved
   )));
 
+  server.registerTool('list_notification_destinations',{
+    description:'List grantless Notifications API destinations.',
+    inputSchema:z.object({marketplaceId:z.string().min(1)})
+  },async input=>toolResult(await runtime().notificationDestinations.list(input.marketplaceId)));
+
+  server.registerTool('get_notification_destination',{
+    description:'Get one grantless Notifications API destination.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),destinationId:z.string().min(1)})
+  },async input=>toolResult(await runtime().notificationDestinations.get(input.marketplaceId,input.destinationId)));
+
+  server.registerTool('create_notification_destination',{
+    description:'Create a grantless Notifications destination. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().notificationDestinations.create(input.marketplaceId,input.body,input.approved)));
+
+  server.registerTool('delete_notification_destination',{
+    description:'Delete a grantless Notifications destination. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),destinationId:z.string().min(1),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().notificationDestinations.delete(input.marketplaceId,input.destinationId,input.approved)));
+
 }
