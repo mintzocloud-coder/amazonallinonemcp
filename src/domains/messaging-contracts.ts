@@ -17,11 +17,38 @@ const byAction:Record<string,z.ZodTypeAny>={
   unexpectedProblem:textBody(2000)
 };
 
+const attachment=z.object({
+  uploadDestinationId:z.string().min(1),
+  fileName:z.string().min(1).max(255)
+}).strict();
+
 const attachmentOnly=new Set([
   'legalDisclosure',
   'warranty',
   'invoice'
 ]);
+
+const attachmentSchemas:Record<string,z.ZodTypeAny>={
+  confirmCustomizationDetails:z.object({
+    text:z.string().min(1).max(800).optional(),
+    attachments:z.array(attachment).min(1).max(5)
+  }).strict(),
+  legalDisclosure:z.object({
+    attachments:z.array(attachment).min(1).max(5)
+  }).strict(),
+  warranty:z.object({
+    attachments:z.array(attachment).min(1).max(5),
+    coverageStartDate:z.string().datetime().optional(),
+    coverageEndDate:z.string().datetime().optional()
+  }).strict(),
+  digitalAccessKey:z.object({
+    text:z.string().min(1).max(400).optional(),
+    attachments:z.array(attachment).min(1).max(5)
+  }).strict(),
+  invoice:z.object({
+    attachments:z.array(attachment).min(1).max(5)
+  }).strict()
+};
 
 export function validateGenericMessagingBody(
   actionName:string,
@@ -41,5 +68,20 @@ export function validateGenericMessagingBody(
     );
   }
 
+  return schema.parse(body) as Record<string,unknown>;
+}
+
+
+export function validateAttachmentMessagingBody(
+  actionName:string,
+  body:unknown
+):Record<string,unknown> {
+  const schema=attachmentSchemas[actionName];
+  if(!schema){
+    throw new Error(
+      'Unsupported Messaging action for the attachment workflow: '+
+      actionName
+    );
+  }
   return schema.parse(body) as Record<string,unknown>;
 }
