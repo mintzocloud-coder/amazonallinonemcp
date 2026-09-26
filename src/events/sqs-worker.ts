@@ -4,7 +4,7 @@ import {
   SQSClient
 } from '@aws-sdk/client-sqs';
 import { eventFingerprint, type NotificationEnvelope } from '../domains/notifications.js';
-import { FileEventStore, type NotificationEventRecord } from './store.js';
+import type { NotificationEventRecord, NotificationEventStore } from './store.js';
 
 export interface SqsNotificationSource {
   sellerId:string;
@@ -32,7 +32,7 @@ export class NotificationSqsWorker {
   private readonly clients=new Map<string,SQSClient>();
 
   constructor(
-    private readonly store:FileEventStore,
+    private readonly store:NotificationEventStore,
     private readonly config:NotificationSqsWorkerConfig
   ) {}
 
