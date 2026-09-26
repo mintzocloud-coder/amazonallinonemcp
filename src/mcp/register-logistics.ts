@@ -191,4 +191,29 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'List Supply Sources.',
     inputSchema:z.object({marketplaceId:z.string().min(1),nextPageToken:z.string().optional(),pageSize:z.number().int().positive().optional()})
   },async input=>toolResult(await runtime().supplySources.list(input.marketplaceId,input.nextPageToken,input.pageSize)));
+  server.registerTool('get_eligible_merchant_shipping_services',{
+    description:'Get Buy Shipping eligible services for a merchant-fulfilled order.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().merchantFulfillment.eligibleServices(input.marketplaceId,input.body)));
+
+  server.registerTool('get_merchant_shipping_additional_inputs',{
+    description:'Get additional seller inputs required by a Buy Shipping service.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().merchantFulfillment.additionalSellerInputs(input.marketplaceId,input.body)));
+
+  server.registerTool('create_merchant_fulfillment_shipment',{
+    description:'Purchase a Merchant Fulfillment / Buy Shipping label. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().merchantFulfillment.createShipment(input.marketplaceId,input.body,input.approved)));
+
+  server.registerTool('get_merchant_fulfillment_shipment',{
+    description:'Get Merchant Fulfillment shipment metadata. Restricted PII is not surfaced without internal RDT handling.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)})
+  },async input=>toolResult(await runtime().merchantFulfillment.getShipment(input.marketplaceId,input.shipmentId)));
+
+  server.registerTool('cancel_merchant_fulfillment_shipment',{
+    description:'Cancel a Merchant Fulfillment shipment. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().merchantFulfillment.cancelShipment(input.marketplaceId,input.shipmentId,input.approved)));
+
 }
