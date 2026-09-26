@@ -45,4 +45,37 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     description:'Get Subscribe & Save/Replenishment offer metrics.',
     inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
   },async input=>toolResult(await runtime().replenishment.listOfferMetrics(input.marketplaceId,input.body)));
+  server.registerTool('list_notification_subscriptions',{
+    description:'List subscriptions for one notification type, including filter-expression variants.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),notificationType:z.string().min(1),payloadVersion:z.string().optional(),
+      pageSize:z.number().int().min(30).max(100).optional(),nextToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().notificationSubscriptions.list(input.marketplaceId,input)));
+
+  server.registerTool('get_notification_subscription',{
+    description:'Get the subscription for a notification type/payload version.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),notificationType:z.string().min(1),payloadVersion:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().notificationSubscriptions.get(input.marketplaceId,input.notificationType,input.payloadVersion)));
+
+  server.registerTool('create_notification_subscription',{
+    description:'Create a notification subscription. Supports current filterExpression. Requires approved=true.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),notificationType:z.string().min(1),destinationId:z.string().min(1),
+      payloadVersion:z.string().optional(),eventFilter:z.record(z.unknown()).optional(),filterExpression:z.string().optional(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().notificationSubscriptions.create(input.marketplaceId,input)));
+
+  server.registerTool('delete_notification_subscription',{
+    description:'Delete a notification subscription. Requires approved=true.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),notificationType:z.string().min(1),subscriptionId:z.string().min(1),approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().notificationSubscriptions.delete(
+    input.marketplaceId,input.notificationType,input.subscriptionId,input.approved
+  )));
+
 }
