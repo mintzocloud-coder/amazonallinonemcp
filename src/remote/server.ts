@@ -16,6 +16,7 @@ import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../s
 import { AdsSessionStore } from '../ads/store.js';
 import { AdsOAuthController } from '../ads/oauth.js';
 import { withAdsSession, type AdsRegion } from '../ads/context.js';
+import { AesGcmEnvelope } from '../security/encrypted-store.js';
 import { validateRemoteEnvironment } from '../config/production.js';
 import { metrics } from '../observability/metrics.js';
 import { FileEventStore } from '../events/store.js';
@@ -109,7 +110,8 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     key
   );
   const notificationEventStore=new FileEventStore(
-    env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json'
+    env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json',
+    new AesGcmEnvelope(key)
   );
   const notificationSources=parseSqsSources(env.NOTIFICATION_SQS_CONFIG_JSON);
   const notificationWorker=notificationSources.length
