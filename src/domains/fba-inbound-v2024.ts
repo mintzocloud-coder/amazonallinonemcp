@@ -1,6 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor, RiskLevel } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import { deepSubsetMismatches, verificationEvidence } from '../core/verification.js';
 
 const BASE='/inbound/fba/2024-03-20';
 
@@ -199,14 +200,55 @@ export class FbaInboundV2024 {
       }
     );
   }
-  updatePlanName(marketplaceId:string,planId:string,name:string,approved=false) {
-    return this.call(OPS.renamePlan,marketplaceId,{ids:{planId},body:{name},approved});
+  async updatePlanName(
+    marketplaceId:string,
+    planId:string,
+    name:string,
+    approved=false
+  ) {
+    const result=await this.call(
+      OPS.renamePlan,
+      marketplaceId,
+      {
+        ids:{planId},
+        body:{name},
+        approved
+      }
+    );
+    const readBack=await this.get(
+      marketplaceId,
+      planId
+    ) as Record<string,unknown>;
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        deepSubsetMismatches(
+          readBack.name,
+          name,
+          '$.name'
+        )
+      )
+    };
   }
   items(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.items,marketplaceId,{ids:{planId},query:{paginationToken}});
   }
-  setPackingInformation(marketplaceId:string,planId:string,body:unknown,approved=false) {
-    return this.call(OPS.packingInfo,marketplaceId,{ids:{planId},body,approved});
+  setPackingInformation(
+    marketplaceId:string,
+    planId:string,
+    body:unknown,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.packingInfo,
+      marketplaceId,
+      {
+        ids:{planId},
+        body,
+        approved
+      }
+    );
   }
   listPackingOptions(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.packingOptions,marketplaceId,{ids:{planId},query:{paginationToken}});
@@ -314,8 +356,21 @@ export class FbaInboundV2024 {
       query:{paginationToken,includePrepDetails:true}
     });
   }
-  setPrepDetails(marketplaceId:string,planId:string,body:unknown,approved=false) {
-    return this.call(OPS.setPrepDetails,marketplaceId,{ids:{planId},body,approved});
+  setPrepDetails(
+    marketplaceId:string,
+    planId:string,
+    body:unknown,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.setPrepDetails,
+      marketplaceId,
+      {
+        ids:{planId},
+        body,
+        approved
+      }
+    );
   }
   listItemComplianceDetails(marketplaceId:string,planId:string,paginationToken?:string) {
     return this.call(OPS.compliance,marketplaceId,{
@@ -323,8 +378,21 @@ export class FbaInboundV2024 {
       query:{paginationToken,includeComplianceDetails:true}
     });
   }
-  updateItemComplianceDetails(marketplaceId:string,planId:string,body:unknown,approved=false) {
-    return this.call(OPS.updateCompliance,marketplaceId,{ids:{planId},body,approved});
+  updateItemComplianceDetails(
+    marketplaceId:string,
+    planId:string,
+    body:unknown,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.updateCompliance,
+      marketplaceId,
+      {
+        ids:{planId},
+        body,
+        approved
+      }
+    );
   }
   listShipmentItems(marketplaceId:string,planId:string,shipmentId:string,paginationToken?:string) {
     return this.call(OPS.shipmentItems,marketplaceId,{ids:{planId,shipmentId},query:{paginationToken}});
@@ -335,22 +403,72 @@ export class FbaInboundV2024 {
   listShipmentPallets(marketplaceId:string,planId:string,shipmentId:string,paginationToken?:string) {
     return this.call(OPS.shipmentPallets,marketplaceId,{ids:{planId,shipmentId},query:{paginationToken}});
   }
-  updateShipmentName(
-    marketplaceId:string,planId:string,shipmentId:string,name:string,approved=false
+  async updateShipmentName(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    name:string,
+    approved=false
   ) {
-    return this.call(OPS.renameShipment,marketplaceId,{
-      ids:{planId,shipmentId},body:{name},approved
-    });
+    const result=await this.call(
+      OPS.renameShipment,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId},
+        body:{name},
+        approved
+      }
+    );
+    const readBack=await this.getShipment(
+      marketplaceId,
+      planId,
+      shipmentId
+    ) as Record<string,unknown>;
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        deepSubsetMismatches(
+          readBack.name,
+          name,
+          '$.name'
+        )
+      )
+    };
   }
   updateShipmentSourceAddress(
-    marketplaceId:string,planId:string,shipmentId:string,body:unknown,approved=false
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    body:unknown,
+    approved=false
   ) {
-    return this.call(OPS.sourceAddress,marketplaceId,{ids:{planId,shipmentId},body,approved});
+    return this.callAsync<{operationId:string}>(
+      OPS.sourceAddress,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId},
+        body,
+        approved
+      }
+    );
   }
   updateShipmentTrackingDetails(
-    marketplaceId:string,planId:string,shipmentId:string,body:unknown,approved=false
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    body:unknown,
+    approved=false
   ) {
-    return this.call(OPS.tracking,marketplaceId,{ids:{planId,shipmentId},body,approved});
+    return this.callAsync<{operationId:string}>(
+      OPS.tracking,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId},
+        body,
+        approved
+      }
+    );
   }
   createMarketplaceItemLabels(marketplaceId:string,body:unknown) {
     return this.call(OPS.labels,marketplaceId,{body});
