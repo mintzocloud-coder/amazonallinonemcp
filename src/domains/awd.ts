@@ -25,6 +25,12 @@ function op(
   };
 }
 
+function asRecord(value:unknown):Record<string,unknown> {
+  return value&&typeof value==='object'&&!Array.isArray(value)
+    ? value as Record<string,unknown>
+    : {};
+}
+
 function bind(path:string,ids:Record<string,string>):string {
   let out=path;
   for(const [key,value] of Object.entries(ids)){
@@ -331,12 +337,29 @@ export class AwdService {
     body:unknown,
     approved=false
   ) {
+    const current=
+      await this.getInbound(
+        marketplaceId,
+        orderId
+      ) as Record<string,unknown>;
+
+    const patch=asRecord(body);
+
+    const replacement={
+      ...current,
+      ...patch,
+      orderId:
+        typeof current.orderId==='string'
+          ? current.orderId
+          : orderId
+    };
+
     const result=await this.call(
       OPS.updateInbound,
       marketplaceId,
       {
         ids:{orderId},
-        body,
+        body:replacement,
         approved
       }
     );
@@ -346,7 +369,7 @@ export class AwdService {
       ...await this.verifyInbound(
         marketplaceId,
         orderId,
-        body
+        patch
       )
     };
   }
@@ -520,12 +543,29 @@ export class AwdService {
     body:unknown,
     approved=false
   ) {
+    const current=
+      await this.getOutbound(
+        marketplaceId,
+        orderId
+      ) as Record<string,unknown>;
+
+    const patch=asRecord(body);
+
+    const replacement={
+      ...current,
+      ...patch,
+      orderId:
+        typeof current.orderId==='string'
+          ? current.orderId
+          : orderId
+    };
+
     const result=await this.call<{orderId?:string}>(
       OPS.updateOutbound,
       marketplaceId,
       {
         ids:{orderId},
-        body,
+        body:replacement,
         approved
       }
     );
@@ -535,7 +575,7 @@ export class AwdService {
       ...await this.verifyOutbound(
         marketplaceId,
         orderId,
-        body
+        patch
       )
     };
   }
