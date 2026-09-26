@@ -35,7 +35,11 @@ export function currentApprovalGrant(): ApprovalGrant | undefined {
   return approvalContext.getStore();
 }
 
-class ApprovalReplayStore {
+export interface ApprovalReplayStore {
+  consume(jti:string,exp:number):Promise<void>;
+}
+
+export class FileApprovalReplayStore implements ApprovalReplayStore {
   private loaded = false;
   private state: ReplaySnapshot = { used: {} };
   private writeChain: Promise<void> = Promise.resolve();
@@ -84,10 +88,12 @@ export class ApprovalAuthority {
 
   constructor(
     private readonly secret: Buffer,
-    replayPath: string
+    replay: string|ApprovalReplayStore
   ) {
     if (secret.length < 32) throw new Error('OWNER_APPROVAL_SECRET must be at least 32 bytes');
-    this.replay = new ApprovalReplayStore(replayPath);
+    this.replay=typeof replay==='string'
+      ? new FileApprovalReplayStore(replay)
+      : replay;
   }
 
   issue(input: {
