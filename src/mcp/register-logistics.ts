@@ -48,6 +48,13 @@ import {
   merchantAdditionalInputsBodySchema,
   merchantCreateShipmentBodySchema
 } from './schemas/merchant-fulfillment.js';
+import {
+  shippingRatesBodySchema,
+  shippingPurchaseBodySchema,
+  shippingDirectPurchaseBodySchema,
+  shippingOneClickBodySchema,
+  shippingCarrierAccountsBodySchema
+} from './schemas/shipping-v2.js';
 import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
@@ -249,15 +256,21 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   )));
 
   server.registerTool('shipping_get_rates',{
-    description:'Get Amazon Shipping v2 rates.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional()})
-  },async input=>toolResult(await runtime().shipping.getRates(input.marketplaceId,input.body,input.shippingBusinessId)));
+    description:'Get Amazon Shipping v2 rates using the official request contract.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingRatesBodySchema,
+      shippingBusinessId:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().shipping.getRates(
+    input.marketplaceId,input.body,input.shippingBusinessId
+  )));
 
   server.registerTool('shipping_purchase_shipment',{
     description:'Purchase Amazon Shipping v2 shipment. Requires one-time owner approval. Uses Amazon x-amzn-IdempotencyKey; a UUID is generated when idempotencyKey is omitted.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown(),
+      body:shippingPurchaseBodySchema,
       approved:z.literal(true),
       shippingBusinessId:z.string().optional(),
       idempotencyKey:z.string().min(1).max(128).optional()
@@ -367,9 +380,16 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   )));
 
   server.registerTool('shipping_one_click',{
-    description:'Create Amazon Shipping v2 one-click shipment. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().shipping.oneClickShipment(input.marketplaceId,input.body,input.approved,input.shippingBusinessId)));
+    description:'Create Amazon Shipping v2 one-click shipment. Requires one-time owner approval and response evidence verification.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingOneClickBodySchema,
+      shippingBusinessId:z.string().optional(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().shipping.oneClickShipment(
+    input.marketplaceId,input.body,input.approved,input.shippingBusinessId
+  )));
 
   server.registerTool('shipping_get_tracking',{
     description:'Get Amazon Shipping v2 tracking information.',
@@ -407,9 +427,15 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().shipping.getCarrierAccountFormInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
 
   server.registerTool('shipping_get_carrier_accounts',{
-    description:'Get Shipping v2 carrier accounts.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional()})
-  },async input=>toolResult(await runtime().shipping.getCarrierAccounts(input.marketplaceId,input.body,input.shippingBusinessId)));
+    description:'Get Shipping v2 carrier accounts using the official request schema.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingCarrierAccountsBodySchema,
+      shippingBusinessId:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().shipping.getCarrierAccounts(
+    input.marketplaceId,input.body,input.shippingBusinessId
+  )));
 
   server.registerTool('easy_ship_list_handover_slots',{
     description:'List Easy Ship handover slots with the official request schema.',
