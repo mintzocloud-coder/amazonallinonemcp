@@ -102,4 +102,56 @@ describe('post-write domain verification',()=>{
     expect(result.verified).toBe(true);
     expect(result.verificationStatus).toBe('verified');
   });
+
+  it('reconstructs AWD inbound update body from authoritative current order',async()=>{
+    const current={
+      orderId:'AWD1',
+      orderStatus:'DRAFT',
+      createdAt:'2026-09-26T00:00:00.000Z',
+      updatedAt:'2026-09-26T00:00:00.000Z',
+      externalReferenceId:'OLD',
+      originAddress:{
+        name:'Warehouse',
+        addressLine1:'1 Main St',
+        stateOrRegion:'WA',
+        countryCode:'US'
+      },
+      packagesToInbound:[{
+        count:1,
+        distributionPackage:{
+          type:'CASE',
+          contents:{products:[{sku:'SKU1',quantity:1}]},
+          measurements:{
+            weight:{unitOfMeasurement:'POUNDS',weight:1}
+          }
+        }
+      }]
+    };
+
+    const request=vi.fn()
+      .mockResolvedValueOnce(current)
+      .mockResolvedValueOnce({orderId:'AWD1'})
+      .mockResolvedValueOnce({
+        ...current,
+        externalReferenceId:'NEW'
+      });
+
+    const service=new AwdService({request} as any);
+    const result=await approved(()=>service.updateInbound(
+      'ATVPDKIKX0DER',
+      'AWD1',
+      {externalReferenceId:'NEW'},
+      true
+    ));
+
+    const writeCall=request.mock.calls[1];
+    expect(writeCall[2].body).toMatchObject({
+      orderId:'AWD1',
+      orderStatus:'DRAFT',
+      createdAt:'2026-09-26T00:00:00.000Z',
+      externalReferenceId:'NEW'
+    });
+    expect(result.verified).toBe(true);
+  });
+
 });
