@@ -75,10 +75,12 @@ Remaining:
 - [x] Official Amazon Ads MCP eligibility
 - [x] Official Amazon Ads MCP reporting
 - [x] CI guard against legacy Sponsored Brands /v2/hs endpoints
-- [ ] Add Sponsored Brands v4 management only from the current official
-      contract
-- [ ] Add current Sponsored Display management only from the current official
-      contract
+- [x] Add current Sponsored Brands management from Amazon's official Unified
+      Ads API specification, including query/create/update/delete for
+      campaigns, ad groups, ads and targets with approval/idempotency/read-back
+      controls
+- [ ] Add current Sponsored Display / display-ads management only from current
+      Amazon contracts
 - [ ] Add Ads sandbox/account integration tests for the configured advertiser
       profiles
 
