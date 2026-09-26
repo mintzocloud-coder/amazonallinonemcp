@@ -124,7 +124,7 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
 
   async createPending(client:OAuthClientInformationFull,params:AuthorizationParams):Promise<PendingOAuth> {
     this.prune();
-    const pending:Pending={id:randomUUID(),client,params,createdAt:Date.now()};
+    const pending:PendingOAuth={id:randomUUID(),client,params,createdAt:Date.now()};
     this.state.pending[pending.id]=pending;
     await this.flush();
     return pending;
@@ -135,7 +135,7 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
     if(Date.now()-p.createdAt>PENDING_TTL){delete this.state.pending[id];void this.flush();return;}
     return p;
   }
-  async updatePending(p:Pending):Promise<void>{this.state.pending[p.id]=p;await this.flush();}
+  async updatePending(p:PendingOAuth):Promise<void>{this.state.pending[p.id]=p;await this.flush();}
   async takePending(id:string):Promise<PendingOAuth|undefined>{
     const p=this.getPending(id);
     if(p){delete this.state.pending[id];await this.flush();}
