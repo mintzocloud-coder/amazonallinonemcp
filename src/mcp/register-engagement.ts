@@ -98,4 +98,19 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     inputSchema:z.object({marketplaceId:z.string().min(1),destinationId:z.string().min(1),approved:z.literal(true)})
   },async input=>toolResult(await runtime().notificationDestinations.delete(input.marketplaceId,input.destinationId,input.approved)));
 
+
+  server.registerTool('list_notification_events',{
+    description:'List durable seller-scoped notification events ingested from Amazon SQS.',
+    inputSchema:z.object({
+      status:z.enum(['pending','processing','succeeded','failed','dead-letter']).optional(),
+      limit:z.number().int().min(1).max(500).optional(),
+      after:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().notificationEvents.list(input)));
+
+  server.registerTool('get_notification_event',{
+    description:'Get one durable Amazon notification event by fingerprint ID.',
+    inputSchema:z.object({eventId:z.string().min(1)})
+  },async input=>toolResult(await runtime().notificationEvents.get(input.eventId)));
+
 }
