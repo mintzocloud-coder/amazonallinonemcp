@@ -49,6 +49,11 @@ const OPS={
     '/adsApi/v1/update/adGroups',
     'high-risk-write'
   ),
+  createAds:op(
+    'createAds',
+    '/adsApi/v1/create/ads',
+    'high-risk-write'
+  ),
   queryAds:op(
     'queryAds',
     '/adsApi/v1/query/ads'
@@ -744,6 +749,440 @@ export class SponsoredBrandsUnifiedService {
               : {})
           },
           '$.adGroup'
+        )
+      )
+    };
+  }
+
+
+  async createAd(
+    profileId:string,
+    input:{
+      adGroupId:string;
+      name:string;
+      state?:UpdateState;
+      creative:
+        | {
+            format:'AUTO_COLLECTION';
+            brand:string;
+            brandLogo?:{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            };
+            productExclusions?:string[];
+          }
+        | {
+            format:'MANUAL_COLLECTION';
+            brand:string;
+            brandLogo?:{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            };
+            productIds:string[];
+            title?:string;
+            landingPageType:'ASIN_LIST'|'STORE';
+            landingPageUrl?:string;
+          }
+        | {
+            format:'PRODUCT_COLLECTION';
+            brand:string;
+            brandLogos:Array<{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            }>;
+            customImages:Array<{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            }>;
+            headline:string;
+            productIds?:string[];
+            landingPageType:'ASIN_LIST'|'CUSTOM_URL'|'STORE';
+            landingPageUrl?:string;
+            landingPageAsins?:string[];
+            enableCreativeAutoTranslation?:boolean;
+          }
+        | {
+            format:'VIDEO';
+            video:{
+              assetId:string;
+              assetVersion:string;
+            };
+            brand?:string;
+            brandLogo?:{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            };
+            headline?:string;
+            productIds?:string[];
+            landingPageType?:'DETAIL_PAGE'|'STORE';
+            landingPageUrl?:string;
+            enableCreativeAutoTranslation?:boolean;
+          }
+        | {
+            format:'STORE_SPOTLIGHT';
+            brand:string;
+            brandLogo:{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            };
+            headline:string;
+            landingPageUrl:string;
+            cards:Array<{
+              headline:string;
+              landingPageUrl:string;
+              productId:string;
+            }>;
+            enableCreativeAutoTranslation?:boolean;
+          }
+        | {
+            format:'BRAND_GALLERY';
+            brand:string;
+            brandLogo:{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            };
+            customImage:{
+              assetId:string;
+              assetVersion:string;
+              formatProperties?:Array<{
+                top?:number;
+                left?:number;
+                width?:number;
+                height?:number;
+              }>;
+            };
+            headline:string;
+            landingPageUrl:string;
+            cards:Array<{
+              headline:string;
+              landingPageUrl:string;
+              customImage:{
+                assetId:string;
+                assetVersion:string;
+                formatProperties?:Array<{
+                  top?:number;
+                  left?:number;
+                  width?:number;
+                  height?:number;
+                }>;
+              };
+            }>;
+            enableCreativeAutoTranslation?:boolean;
+          };
+      approved?:boolean;
+    }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    const advertisedProducts=(ids:string[]) =>
+      ids.map(productId=>({
+        productId,
+        productIdType:'ASIN'
+      }));
+
+    const creative=input.creative;
+    let componentCreative:Record<string,unknown>;
+
+    switch(creative.format){
+      case 'AUTO_COLLECTION':
+        componentCreative={
+          autoCollectionSettings:{
+            sharedSettings:{
+              brand:creative.brand,
+              ...(creative.brandLogo
+                ? {brandLogos:creative.brandLogo}
+                : {})
+            },
+            ...(creative.productExclusions
+              ? {
+                  productExclusions:
+                    advertisedProducts(
+                      creative.productExclusions
+                    )
+                }
+              : {})
+          }
+        };
+        break;
+
+      case 'MANUAL_COLLECTION':
+        componentCreative={
+          manualCollectionSettings:{
+            sharedSettings:{
+              brand:creative.brand,
+              ...(creative.brandLogo
+                ? {brandLogos:creative.brandLogo}
+                : {})
+            },
+            productInclusions:
+              advertisedProducts(
+                creative.productIds
+              ),
+            landingPage:{
+              landingPageType:
+                creative.landingPageType,
+              ...(creative.landingPageUrl
+                ? {
+                    landingPageUrl:
+                      creative.landingPageUrl
+                  }
+                : {})
+            },
+            ...(creative.title!==undefined
+              ? {title:creative.title}
+              : {})
+          }
+        };
+        break;
+
+      case 'PRODUCT_COLLECTION':
+        componentCreative={
+          productCollectionSettings:{
+            brand:creative.brand,
+            brandLogos:creative.brandLogos,
+            customImages:creative.customImages,
+            headlines:[creative.headline],
+            landingPage:{
+              landingPageType:
+                creative.landingPageType,
+              ...(creative.landingPageUrl
+                ? {
+                    landingPageUrl:
+                      creative.landingPageUrl
+                  }
+                : {}),
+              ...(creative.landingPageAsins
+                ? {
+                    landingPageAsins:{
+                      asins:
+                        creative.landingPageAsins
+                    }
+                  }
+                : {})
+            },
+            ...(creative.productIds
+              ? {
+                  products:
+                    advertisedProducts(
+                      creative.productIds
+                    )
+                }
+              : {}),
+            ...(creative.enableCreativeAutoTranslation!==undefined
+              ? {
+                  enableCreativeAutoTranslation:
+                    creative.enableCreativeAutoTranslation
+                }
+              : {})
+          }
+        };
+        break;
+
+      case 'VIDEO':
+        componentCreative={
+          productVideoSettings:{
+            videos:[creative.video],
+            ...(creative.brand!==undefined
+              ? {brand:creative.brand}
+              : {}),
+            ...(creative.brandLogo
+              ? {brandLogos:[creative.brandLogo]}
+              : {}),
+            ...(creative.headline!==undefined
+              ? {headlines:[creative.headline]}
+              : {}),
+            ...(creative.productIds
+              ? {
+                  products:
+                    advertisedProducts(
+                      creative.productIds
+                    )
+                }
+              : {}),
+            ...(creative.landingPageType
+              ? {
+                  landingPage:{
+                    landingPageType:
+                      creative.landingPageType,
+                    ...(creative.landingPageUrl
+                      ? {
+                          landingPageUrl:
+                            creative.landingPageUrl
+                        }
+                      : {})
+                  }
+                }
+              : {}),
+            ...(creative.enableCreativeAutoTranslation!==undefined
+              ? {
+                  enableCreativeAutoTranslation:
+                    creative.enableCreativeAutoTranslation
+                }
+              : {})
+          }
+        };
+        break;
+
+      case 'STORE_SPOTLIGHT':
+        componentCreative={
+          storeSpotlightSettings:{
+            brand:creative.brand,
+            brandLogos:[creative.brandLogo],
+            headlines:[creative.headline],
+            landingPage:{
+              landingPageType:'STORE',
+              landingPageUrl:
+                creative.landingPageUrl
+            },
+            cards:creative.cards.map(card=>({
+              headline:card.headline,
+              landingPage:{
+                landingPageType:'STORE',
+                landingPageUrl:
+                  card.landingPageUrl
+              },
+              products:{
+                productId:card.productId,
+                productIdType:'ASIN'
+              }
+            })),
+            ...(creative.enableCreativeAutoTranslation!==undefined
+              ? {
+                  enableCreativeAutoTranslation:
+                    creative.enableCreativeAutoTranslation
+                }
+              : {})
+          }
+        };
+        break;
+
+      case 'BRAND_GALLERY':
+        componentCreative={
+          brandGallerySettings:{
+            brand:creative.brand,
+            brandLogos:[creative.brandLogo],
+            customImages:[creative.customImage],
+            headlines:[creative.headline],
+            landingPage:{
+              landingPageType:'STORE',
+              landingPageUrl:
+                creative.landingPageUrl
+            },
+            cards:creative.cards.map(card=>({
+              customImage:card.customImage,
+              headline:card.headline,
+              landingPage:{
+                landingPageType:'STORE',
+                landingPageUrl:
+                  card.landingPageUrl
+              }
+            })),
+            ...(creative.enableCreativeAutoTranslation!==undefined
+              ? {
+                  enableCreativeAutoTranslation:
+                    creative.enableCreativeAutoTranslation
+                }
+              : {})
+          }
+        };
+        break;
+    }
+
+    const result=await this.request<MultiStatus>(
+      OPS.createAds,
+      profileId,
+      {
+        ads:[{
+          adGroupId:input.adGroupId,
+          adProduct:'SPONSORED_BRANDS',
+          adType:'COMPONENT',
+          name:input.name,
+          state:input.state??'PAUSED',
+          creative:{
+            componentCreative
+          }
+        }]
+      }
+    );
+
+    const created=createdResource(
+      result,
+      'ad',
+      'Sponsored Brands ad create'
+    );
+    const adId=created.adId;
+
+    if(typeof adId!=='string'||!adId){
+      throw new Error(
+        'Sponsored Brands ad create returned no adId'
+      );
+    }
+
+    const readBack=await this.getAd(
+      profileId,
+      adId
+    );
+
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        deepSubsetMismatches(
+          readBack,
+          {
+            adId,
+            adGroupId:input.adGroupId,
+            adProduct:'SPONSORED_BRANDS',
+            adType:'COMPONENT',
+            name:input.name,
+            state:input.state??'PAUSED'
+          },
+          '$.ad'
         )
       )
     };
