@@ -1,6 +1,7 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
+import { verificationEvidence } from '../core/verification.js';
 
 const BASE='/feeds/2021-06-30';
 const CREATE_DOC:OperationDescriptor={id:'feeds.createFeedDocument',method:'POST',path:`${BASE}/documents`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
@@ -39,20 +40,94 @@ export class ListingsFeedService {
       body:JSON.stringify(document)
     });
     if(!upload.ok)throw new Error(`Feed document upload failed: ${upload.status}`);
-    return this.client.request<{feedId:string}>(CREATE_FEED,marketplaceId,{body:{
-      feedType:'JSON_LISTINGS_FEED',
-      marketplaceIds:[marketplaceId],
-      inputFeedDocumentId:created.feedDocumentId
-    }});
+    const submitted=await this.client.request<{feedId:string}>(
+      CREATE_FEED,
+      marketplaceId,
+      {
+        body:{
+          feedType:'JSON_LISTINGS_FEED',
+          marketplaceIds:[marketplaceId],
+          inputFeedDocumentId:created.feedDocumentId
+        }
+      }
+    );
+
+    if(!submitted.feedId){
+      throw new Error(
+        'createFeed returned no feedId'
+      );
+    }
+
+    return {
+      feedId:submitted.feedId,
+      feedDocumentId:created.feedDocumentId,
+      verified:false,
+      verificationStatus:'pending' as const,
+      readBack:submitted,
+      mismatches:[
+        'JSON_LISTINGS_FEED was accepted by Amazon and requires asynchronous feed-status/result-document verification'
+      ]
+    };
   }
 
   getFeed(marketplaceId:string,feedId:string) {
     return this.client.request({...GET,path:GET.path.replace('{feedId}',encodeURIComponent(feedId))},marketplaceId);
   }
 
-  cancel(marketplaceId:string,feedId:string,approved=false) {
-    assertExecutionAllowed({risk:'reversible-write',approved});
-    return this.client.request({...CANCEL,path:CANCEL.path.replace('{feedId}',encodeURIComponent(feedId))},marketplaceId);
+  async cancel(
+    marketplaceId:string,
+    feedId:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'reversible-write',
+      approved
+    });
+
+    const result=await this.client.request(
+      {
+        ...CANCEL,
+        path:CANCEL.path.replace(
+          '{feedId}',
+          encodeURIComponent(feedId)
+        )
+      },
+      marketplaceId
+    );
+
+    const readBack=await this.getFeed(
+      marketplaceId,
+      feedId
+    ) as {
+      feedId?:string;
+      processingStatus?:string;
+    };
+
+    const mismatches:string[]=[];
+
+    if(readBack.feedId!==feedId){
+      mismatches.push(
+        '$.feedId: expected '+
+        JSON.stringify(feedId)+
+        ', got '+
+        JSON.stringify(readBack.feedId)
+      );
+    }
+
+    if(readBack.processingStatus!=='CANCELLED'){
+      mismatches.push(
+        '$.processingStatus: expected "CANCELLED", got '+
+        JSON.stringify(readBack.processingStatus)
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        readBack,
+        mismatches
+      )
+    };
   }
 
   getFeedDocument(marketplaceId:string,documentId:string) {
