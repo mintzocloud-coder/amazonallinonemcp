@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { validateRemoteEnvironment } from '../src/config/production.js';
+
+function env(overrides:Record<string,string|undefined>={}):NodeJS.ProcessEnv {
+  return {
+    MCP_SERVER_URL:'https://mcp.example.test/mcp',
+    LWA_CLIENT_ID:'client',
+    LWA_CLIENT_SECRET:'secret',
+    TOKEN_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64'),
+    APPROVAL_MODE:'runtime',
+    OWNER_APPROVAL_SECRET:Buffer.alloc(32,2).toString('base64'),
+    OWNER_ADMIN_TOKEN:'a'.repeat(32),
+    ...overrides
+  };
+}
+
+describe('remote production configuration',()=>{
+  it('accepts the secure production baseline',()=>{
+    expect(validateRemoteEnvironment(env())).toMatchObject({
+      approvalMode:'runtime',
+      adsConfigured:false,
+      notificationSqsConfigured:false
+    });
+  });
+
+  it('rejects legacy boolean approval mode in remote production',()=>{
+    expect(()=>validateRemoteEnvironment(env({
+      APPROVAL_MODE:'legacy-boolean'
+    }))).toThrow(/Invalid remote production configuration/);
+  });
+
+  it('rejects a weak owner admin token',()=>{
+    expect(()=>validateRemoteEnvironment(env({
+      OWNER_ADMIN_TOKEN:'short'
+    }))).toThrow(/OWNER_ADMIN_TOKEN/);
+  });
+
+  it('requires Ads client ID and secret as a pair',()=>{
+    expect(()=>validateRemoteEnvironment(env({
+      ADS_LWA_CLIENT_ID:'ads-client'
+    }))).toThrow(/must be configured together/);
+  });
+});
