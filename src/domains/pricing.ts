@@ -19,13 +19,19 @@ const FOEP: OperationDescriptor = {
   defaultBurst: 1
 };
 
+export type CompetitiveSummaryDataset =
+  | 'featuredBuyingOptions'
+  | 'referencePrices'
+  | 'lowestPricedOffers'
+  | 'similarItems';
+
 export class PricingService {
   constructor(private readonly client: AmazonClient) {}
 
   competitiveSummary(
     marketplaceId: string,
     asins: string[],
-    includedData: Array<'featuredBuyingOptions' | 'referencePrices' | 'lowestPricedOffers'> = [
+    includedData: CompetitiveSummaryDataset[] = [
       'featuredBuyingOptions',
       'referencePrices',
       'lowestPricedOffers'

@@ -11,6 +11,12 @@ import { runtimeForCurrentSession, appConfigFromEnv } from '../runtime.js';
 import { withAmazonSession } from '../auth/context.js';
 import { PersistentOAuthStore, type AmazonOAuthTokens } from '../auth/persistent-oauth-store.js';
 import { SellerCentralOAuthProvider } from '../auth/oauth-provider.js';
+import {
+  SellerConnectionStore,
+  ensureFamilyConnection,
+  selectSellerConnection,
+  withSellerConnections
+} from '../auth/seller-connections.js';
 import { endpointForMarketplace } from '../core/marketplaces.js';
 import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../security/approval.js';
 import { AdsSessionStore } from '../ads/store.js';
@@ -28,7 +34,7 @@ import { initializeDistributedState, closeDistributedState } from '../distribute
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
 
-function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string}{
+function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string;sellerId?:string}{
   if(!body||typeof body!=='object')return {};
   const root=body as Record<string,unknown>;
   if(root.method!=='tools/call')return {};
@@ -38,6 +44,7 @@ function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string}{
   const toolName=typeof p.name==='string'?p.name:undefined;
   const args=p.arguments;
   let scopeId: string|undefined;
+  let sellerId: string|undefined;
   if(args&&typeof args==='object'){
     const values=args as Record<string,unknown>;
     const value=
@@ -46,8 +53,10 @@ function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string}{
       values.advertiserAccountId;
     if(typeof value==='string')scopeId=value;
     if(typeof value==='number')scopeId=String(value);
+    const sellerValue=values.sellerId;
+    if(typeof sellerValue==='string'&&sellerValue.trim())sellerId=sellerValue.trim();
   }
-  return {toolName,scopeId};
+  return {toolName,scopeId,sellerId};
 }
 
 function bearerMatches(req:Request,expected:string):boolean{
@@ -107,6 +116,18 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     env.OAUTH_STORE_PATH || '.data/oauth-store.enc',
     key!
   );
+  // Seller connections are keyed by session family id. File-backed in both
+  // modes (see docs/ARCHITECTURE.md); the envelope keeps refresh tokens
+  // encrypted at rest.
+  const sellerConnections=distributed
+    ? await SellerConnectionStore.open(
+        env.SELLER_CONNECTIONS_PATH || '.data/seller-connections.enc',
+        distributed.envelope
+      )
+    : await SellerConnectionStore.open(
+        env.SELLER_CONNECTIONS_PATH || '.data/seller-connections.enc',
+        new AesGcmEnvelope(key!)
+      );
   const adsStore=distributed?.adsStore ?? await AdsSessionStore.open(
     env.ADS_STORE_PATH || '.data/ads-store.enc',
     key!
@@ -171,7 +192,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     redirectUri,
     consentUrl:env.SELLER_CENTRAL_CONSENT_URL,
     enrich:tokens=>enrichAmazonTokens(tokens,env)
-  },store);
+  },store,sellerConnections);
 
   const issuerUrl=new URL(publicUrl.origin);
   const mcpUrl=publicUrl.pathname && publicUrl.pathname!=='/'
@@ -287,6 +308,37 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     });
   });
 
+  // Connect an additional Amazon seller account to the caller's login. The
+  // Seller Central callback upserts the new seller into the caller's session
+  // family instead of issuing a separate bearer.
+  app.get('/oauth/amazon/add-account',auth,(req,res)=>{
+    void (async()=>{
+      const authInfo=req.auth as AuthInfo|undefined;
+      if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
+      const record=await store.getAccess(authInfo.token);
+      if(!record?.familyId||!record.amazon.sellerId){
+        res.status(401).json({error:'invalid_amazon_session'});return;
+      }
+      // Ensure the caller's own seller is the family's primary connection
+      // before the new account is added on top of it.
+      await ensureFamilyConnection(sellerConnections,record.familyId,record.amazon);
+      const client=await store.getClient(record.clientId);
+      if(!client){res.status(500).json({error:'oauth_client_not_found'});return;}
+      const rawLabel=typeof req.query.label==='string'?req.query.label:'';
+      const label=rawLabel.trim()?rawLabel.trim().slice(0,80):undefined;
+      await provider.beginAddAccount({
+        familyId:record.familyId,
+        label,
+        client,
+        scopes:record.scopes
+      },res);
+    })().catch(error=>{
+      if(!res.headersSent)res.status(500).json({
+        error:error instanceof Error?error.message:String(error)
+      });
+    });
+  });
+
 
   const sessionHandler=(handler:(req:Request,res:Response)=>Promise<void>)=>
     (req:Request,res:Response):void=>{
@@ -295,13 +347,23 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
         const record=await store.getAccess(authInfo.token);
         if(!record?.amazon.sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
-        const amazonSession={
-          sellerId:record.amazon.sellerId,
-          refreshToken:record.amazon.refreshToken,
-          marketplaceIds:record.amazon.marketplaceIds??[],
-          selectedMarketplaceId:record.amazon.marketplaceIds?.[0]
-        };
         const meta=toolCallMetadata(req.body);
+        // Per-request seller selection, before the approval check: an
+        // optional sellerId tool argument selects one of the login's
+        // connected accounts (hard-validated against the connection list);
+        // otherwise the primary connection wins, falling back to the
+        // bearer-bound seller for lineages that predate multi-seller support.
+        const familyId=record.familyId??randomUUID();
+        await ensureFamilyConnection(sellerConnections,familyId,record.amazon);
+        const family=await sellerConnections.getFamily(familyId);
+        const selected=selectSellerConnection(family.connections,meta.sellerId);
+        const amazonSession={
+          sellerId:selected.sellerId,
+          refreshToken:selected.refreshToken,
+          marketplaceIds:selected.marketplaceIds,
+          selectedMarketplaceId:selected.marketplaceIds[0]
+        };
+        await sellerConnections.touchLastUsed(familyId,selected.sellerId);
         const approvalHeader=req.headers['x-owner-approval-token'];
         const adsSession=await adsStore.getSeller(amazonSession.sellerId);
         const invoke=async():Promise<void>=>{
@@ -319,11 +381,18 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         };
 
         await withAmazonSession(amazonSession,async()=>{
-          if(adsSession){
-            await withAdsSession(adsSession,invoke);
-            return;
-          }
-          await invoke();
+          await withSellerConnections({
+            familyId,
+            connections:family.connections,
+            primarySellerId:family.connections.find(c=>c.isPrimary)?.sellerId,
+            store:sellerConnections
+          },async()=>{
+            if(adsSession){
+              await withAdsSession(adsSession,invoke);
+              return;
+            }
+            await invoke();
+          });
         });
       })().catch(error=>{
         if(!res.headersSent)res.status(500).json({

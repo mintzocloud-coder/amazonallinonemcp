@@ -7,8 +7,13 @@ import { registerListingTools } from './mcp/register-listings.js';
 import { registerFinanceTools } from './mcp/register-finance.js';
 import { registerLogisticsTools } from './mcp/register-logistics.js';
 import { registerEngagementTools } from './mcp/register-engagement.js';
+import { registerPromotionsTools } from './mcp/register-promotions.js';
 import { registerAdsTools } from './mcp/register-ads.js';
 import { registerServicesTools } from './mcp/register-services.js';
+import { registerAccountTools } from './mcp/register-accounts.js';
+import { registerMetaTools } from './mcp/register-meta.js';
+import { registerWorkflowTools } from './mcp/register-workflows.js';
+import { registerPrompts } from './mcp/prompts.js';
 import { adsRuntimeForCurrentSession } from './ads/runtime.js';
 
 export function createMcpServer(runtime:()=>AmazonRuntime):McpServer {
@@ -18,7 +23,12 @@ export function createMcpServer(runtime:()=>AmazonRuntime):McpServer {
   registerFinanceTools(server,runtime);
   registerLogisticsTools(server,runtime);
   registerEngagementTools(server,runtime);
+  registerPromotionsTools(server,runtime);
   registerServicesTools(server,runtime);
+  registerAccountTools(server);
+  registerMetaTools(server);
+  registerWorkflowTools(server,runtime);
+  registerPrompts(server);
   registerAdsTools(server,adsRuntimeForCurrentSession);
   return server;
 }

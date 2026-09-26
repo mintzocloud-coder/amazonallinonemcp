@@ -67,3 +67,53 @@ seller ID selects that seller's Ads session and advertiser profiles. An Ads
 session linked for one seller is never injected into another seller's MCP
 request context.
 
+
+## Multiple seller accounts per user
+
+Remote (SaaS) mode lets one login connect several Amazon seller accounts and
+pick one per tool call. Local stdio mode remains single-seller
+(`LWA_REFRESH_TOKEN` env) — multi-seller is a remote-mode feature.
+
+**Session families.** Every bearer lineage is keyed by a stable `familyId`
+UUID minted in `PersistentOAuthStore.issue()` / `PostgresOAuthStore.issue()`
+and stored on both the access and refresh records. Refresh rotation
+(`exchangeRefreshToken`: `takeRefresh` → `issue`) propagates the same
+`familyId`. For bearer lineages issued before this feature, the provider
+recovers the family via `SellerConnectionStore.findFamilyBySellerId()` and
+the session handler lazily migrates the bearer-bound seller as the family's
+primary connection, so the connection list always reflects the login.
+
+**Connect flow per account.** The first Seller Central OAuth login creates a
+fresh family and upserts that seller as the family's first (primary)
+connection. Additional accounts go through
+`GET /oauth/amazon/add-account` (bearer-authenticated, optional `?label=`):
+it creates a `PendingOAuth` tagged `{action:'add_account', familyId}` and
+redirects to Seller Central consent. On callback, the provider does NOT
+issue a new bearer — it upserts the new Amazon tokens into the connection
+store under the pending's `familyId` and renders an HTML success page
+("Seller account X connected. You can close this window.").
+
+**Encrypted storage.** Connections live in `.data/seller-connections.enc`
+(`SELLER_CONNECTIONS_PATH` override), an AES-256-GCM envelope file store
+reusing the same pattern as the OAuth and Ads stores. Refresh tokens are
+never stored in plaintext. The store is file-backed in both file and
+distributed modes (it uses the distributed KMS envelope when
+`STATE_BACKEND=distributed`); moving it to the Postgres kv is future work.
+
+**Per-request selection and defaulting.** In the remote `sessionHandler`,
+after `getAccess` and before the approval check, the handler loads the
+family's connections and reads an optional `sellerId` tool argument. If
+provided, it must match a connected sellerId or the request fails with a
+hard error naming the valid sellerIds (never tokens). If omitted, the
+primary connection is used; with no connections at all the handler falls
+back to today's bearer-bound seller behavior. The selected seller's
+refresh token builds the `AmazonSession`, so approval-grant verification,
+rate limiting, audit, and Ads session injection all inherit the SELECTED
+seller. `lastUsedAt` is updated on every selection.
+
+**Tools.** `list_connected_sellers` (read-only) returns
+`[{sellerId, label, marketplaceIds, isPrimary}]` — never tokens.
+`set_primary_seller` (mutating, owner-approval gated) validates membership
+and flips `isPrimary`. Both read the per-request connection context. A
+`sellerId` argument may also be passed to any other tool call to target a
+non-primary account for that call.

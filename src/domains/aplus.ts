@@ -60,6 +60,22 @@ const APPROVE=op(
   '/aplus/2020-11-01/contentDocuments/{key}/approvalSubmissions',
   'high-risk-write'
 );
+const VALIDATE_ASINS=op(
+  'validateContentAsinValidations',
+  'POST',
+  '/aplus/2020-11-01/contentAsinValidations'
+);
+const LIST_PUBLISH_RECORDS=op(
+  'listContentPublishRecords',
+  'GET',
+  '/aplus/2020-11-01/contentPublishRecords'
+);
+const SUSPEND=op(
+  'suspendContentDocumentSubmissions',
+  'POST',
+  '/aplus/2020-11-01/contentDocuments/{key}/suspendSubmissions',
+  'reversible-write'
+);
 
 function contentDocumentFromRequest(
   body:unknown
@@ -379,5 +395,64 @@ export class AplusService {
         mismatches
       )
     };
+  }
+
+  validateAsins(
+    marketplaceId:string,
+    asins:string[],
+    includedDataSet?:string
+  ) {
+    return this.client.request(
+      VALIDATE_ASINS,
+      marketplaceId,
+      {
+        query:{
+          marketplaceId,
+          includedDataSet
+        },
+        body:{asins}
+      }
+    );
+  }
+
+  listPublishRecords(
+    marketplaceId:string,
+    pageToken?:string
+  ) {
+    return this.client.request(
+      LIST_PUBLISH_RECORDS,
+      marketplaceId,
+      {
+        query:{
+          marketplaceId,
+          pageToken
+        }
+      }
+    );
+  }
+
+  async suspendContent(
+    marketplaceId:string,
+    key:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'reversible-write',
+      approved
+    });
+
+    return this.client.request(
+      {
+        ...SUSPEND,
+        path:SUSPEND.path.replace(
+          '{key}',
+          encodeURIComponent(key)
+        )
+      },
+      marketplaceId,
+      {
+        query:{marketplaceId}
+      }
+    );
   }
 }

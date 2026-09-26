@@ -41,7 +41,6 @@ const OPS={
   list:operation('listInboundPlans','GET','/inboundPlans'),
   get:operation('getInboundPlan','GET','/inboundPlans/{planId}'),
   create:operation('createInboundPlan','POST','/inboundPlans','high-risk-write'),
-  shipments:operation('listInboundPlanShipments','GET','/inboundPlans/{planId}/shipments'),
   shipment:operation('getShipment','GET','/inboundPlans/{planId}/shipments/{shipmentId}'),
   cancel:operation('cancelInboundPlan','PUT','/inboundPlans/{planId}/cancellation','high-risk-write'),
   renamePlan:operation('updateInboundPlanName','PUT','/inboundPlans/{planId}/name','reversible-write'),
@@ -57,21 +56,33 @@ const OPS={
   transportationOptions:operation('listTransportationOptions','GET','/inboundPlans/{planId}/shipments/{shipmentId}/transportationOptions'),
   generateTransportation:operation('generateTransportationOptions','POST','/inboundPlans/{planId}/transportationOptions'),
   confirmTransportation:operation('confirmTransportationOptions','POST','/inboundPlans/{planId}/transportationOptions/confirmation','high-risk-write'),
-  prepDetails:operation('listPrepDetails','GET','/inboundPlans/{planId}/items'),
-  setPrepDetails:operation('setPrepDetails','POST','/inboundPlans/{planId}/prepDetails','reversible-write'),
-  compliance:operation('listItemComplianceDetails','GET','/inboundPlans/{planId}/items'),
-  updateCompliance:operation('updateItemComplianceDetails','PUT','/inboundPlans/{planId}/itemComplianceDetails','reversible-write'),
+  prepDetails:operation('listPrepDetails','GET','/items/prepDetails'),
+  setPrepDetails:operation('setPrepDetails','POST','/items/prepDetails','reversible-write'),
+  compliance:operation('listItemComplianceDetails','GET','/items/compliance'),
+  updateCompliance:operation('updateItemComplianceDetails','PUT','/items/compliance','reversible-write'),
   shipmentItems:operation('listShipmentItems','GET','/inboundPlans/{planId}/shipments/{shipmentId}/items'),
   shipmentBoxes:operation('listShipmentBoxes','GET','/inboundPlans/{planId}/shipments/{shipmentId}/boxes'),
   shipmentPallets:operation('listShipmentPallets','GET','/inboundPlans/{planId}/shipments/{shipmentId}/pallets'),
   renameShipment:operation('updateShipmentName','PUT','/inboundPlans/{planId}/shipments/{shipmentId}/name','reversible-write'),
   sourceAddress:operation('updateShipmentSourceAddress','PUT','/inboundPlans/{planId}/shipments/{shipmentId}/sourceAddress','high-risk-write'),
   tracking:operation('updateShipmentTrackingDetails','PUT','/inboundPlans/{planId}/shipments/{shipmentId}/trackingDetails','reversible-write'),
-  labels:operation('createMarketplaceItemLabels','POST','/itemLabels'),
+  labels:operation('createMarketplaceItemLabels','POST','/items/labels','high-risk-write'),
   operationStatus:operation('getInboundOperationStatus','GET','/operations/{operationId}'),
   deliveryOptions:operation('listDeliveryWindowOptions','GET','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions'),
   generateDelivery:operation('generateDeliveryWindowOptions','POST','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions'),
-  confirmDelivery:operation('confirmDeliveryWindowOptions','POST','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions/{optionId}/confirmation','high-risk-write')
+  confirmDelivery:operation('confirmDeliveryWindowOptions','POST','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryWindowOptions/{optionId}/confirmation','high-risk-write'),
+  planBoxes:operation('listInboundPlanBoxes','GET','/inboundPlans/{planId}/boxes'),
+  planPallets:operation('listInboundPlanPallets','GET','/inboundPlans/{planId}/pallets'),
+  packingGroupItems:operation('listPackingGroupItems','GET','/inboundPlans/{planId}/packingGroups/{groupId}/items'),
+  generateContentPreviews:operation('generateShipmentContentUpdatePreviews','POST','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews','high-risk-write'),
+  contentPreviews:operation('listShipmentContentUpdatePreviews','GET','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews'),
+  contentPreview:operation('getShipmentContentUpdatePreview','GET','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews/{previewId}'),
+  confirmContentPreview:operation('confirmShipmentContentUpdatePreview','POST','/inboundPlans/{planId}/shipments/{shipmentId}/contentUpdatePreviews/{previewId}/confirmation','high-risk-write'),
+  generateSelfShipSlots:operation('generateSelfShipAppointmentSlots','POST','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentSlots'),
+  selfShipSlots:operation('getSelfShipAppointmentSlots','GET','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentSlots'),
+  scheduleSelfShip:operation('scheduleSelfShipAppointment','POST','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentSlots/{slotId}/schedule','high-risk-write'),
+  cancelSelfShip:operation('cancelSelfShipAppointment','PUT','/inboundPlans/{planId}/shipments/{shipmentId}/selfShipAppointmentCancellation','high-risk-write'),
+  deliveryChallan:operation('getDeliveryChallanDocument','GET','/inboundPlans/{planId}/shipments/{shipmentId}/deliveryChallanDocument')
 } as const;
 
 export class FbaInboundV2024 {
@@ -190,8 +201,23 @@ export class FbaInboundV2024 {
       {body,approved}
     );
   }
-  listShipments(marketplaceId:string,planId:string,paginationToken?:string) {
-    return this.call(OPS.shipments,marketplaceId,{ids:{planId},query:{paginationToken}});
+  // Amazon v2024-03-20 exposes no plan shipment-list endpoint; the plan
+  // payload itself carries the shipment summaries. This compatibility
+  // wrapper reads them from getInboundPlan so existing callers keep working.
+  async listShipments(marketplaceId:string,planId:string) {
+    const plan=await this.get(
+      marketplaceId,
+      planId
+    ) as {
+      shipments?:unknown[];
+    };
+
+    return {
+      inboundPlanId:planId,
+      shipments:Array.isArray(plan.shipments)
+        ? plan.shipments
+        : []
+    };
   }
   getShipment(marketplaceId:string,planId:string,shipmentId:string) {
     return this.call(OPS.shipment,marketplaceId,{ids:{planId,shipmentId}});
@@ -356,15 +382,16 @@ export class FbaInboundV2024 {
       }
     );
   }
-  listPrepDetails(marketplaceId:string,planId:string,paginationToken?:string) {
+  listPrepDetails(marketplaceId:string,mskus:string[]) {
     return this.call(OPS.prepDetails,marketplaceId,{
-      ids:{planId},
-      query:{paginationToken,includePrepDetails:true}
+      query:{
+        mskus:mskus.join(','),
+        marketplaceId
+      }
     });
   }
   setPrepDetails(
     marketplaceId:string,
-    planId:string,
     body:unknown,
     approved=false
   ) {
@@ -384,21 +411,21 @@ export class FbaInboundV2024 {
       OPS.setPrepDetails,
       marketplaceId,
       {
-        ids:{planId},
         body,
         approved
       }
     );
   }
-  listItemComplianceDetails(marketplaceId:string,planId:string,paginationToken?:string) {
+  listItemComplianceDetails(marketplaceId:string,mskus:string[]) {
     return this.call(OPS.compliance,marketplaceId,{
-      ids:{planId},
-      query:{paginationToken,includeComplianceDetails:true}
+      query:{
+        mskus:mskus.join(','),
+        marketplaceId
+      }
     });
   }
   updateItemComplianceDetails(
     marketplaceId:string,
-    planId:string,
     body:unknown,
     approved=false
   ) {
@@ -406,7 +433,7 @@ export class FbaInboundV2024 {
       OPS.updateCompliance,
       marketplaceId,
       {
-        ids:{planId},
+        query:{marketplaceId},
         body,
         approved
       }
@@ -490,7 +517,8 @@ export class FbaInboundV2024 {
   }
   createMarketplaceItemLabels(
     marketplaceId:string,
-    body:unknown
+    body:unknown,
+    approved=false
   ) {
     const embeddedMarketplaceId=
       asRecord(body).marketplaceId;
@@ -507,7 +535,7 @@ export class FbaInboundV2024 {
     return this.call(
       OPS.labels,
       marketplaceId,
-      {body}
+      {body,approved}
     );
   }
   operation(marketplaceId:string,operationId:string) {
@@ -552,5 +580,183 @@ export class FbaInboundV2024 {
         approved
       }
     );
+  }
+  listPlanBoxes(
+    marketplaceId:string,
+    planId:string,
+    pageSize=100,
+    paginationToken?:string
+  ) {
+    return this.call(OPS.planBoxes,marketplaceId,{
+      ids:{planId},
+      query:{pageSize,paginationToken}
+    });
+  }
+  listPlanPallets(
+    marketplaceId:string,
+    planId:string,
+    pageSize=100,
+    paginationToken?:string
+  ) {
+    return this.call(OPS.planPallets,marketplaceId,{
+      ids:{planId},
+      query:{pageSize,paginationToken}
+    });
+  }
+  listPackingGroupItems(
+    marketplaceId:string,
+    planId:string,
+    groupId:string,
+    pageSize=100,
+    paginationToken?:string
+  ) {
+    return this.call(OPS.packingGroupItems,marketplaceId,{
+      ids:{planId,groupId},
+      query:{pageSize,paginationToken}
+    });
+  }
+  generateShipmentContentUpdatePreviews(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    body:unknown,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.generateContentPreviews,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId},
+        body,
+        approved
+      }
+    );
+  }
+  listShipmentContentUpdatePreviews(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    pageSize=20,
+    paginationToken?:string
+  ) {
+    return this.call(OPS.contentPreviews,marketplaceId,{
+      ids:{planId,shipmentId},
+      query:{pageSize,paginationToken}
+    });
+  }
+  getShipmentContentUpdatePreview(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    previewId:string
+  ) {
+    return this.call(OPS.contentPreview,marketplaceId,{
+      ids:{planId,shipmentId,previewId}
+    });
+  }
+  confirmShipmentContentUpdatePreview(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    previewId:string,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.confirmContentPreview,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId,previewId},
+        approved
+      }
+    );
+  }
+  generateSelfShipAppointmentSlots(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    body?:unknown
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.generateSelfShipSlots,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId},
+        body
+      }
+    );
+  }
+  listSelfShipAppointmentSlots(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    pageSize=100,
+    paginationToken?:string
+  ) {
+    return this.call(OPS.selfShipSlots,marketplaceId,{
+      ids:{planId,shipmentId},
+      query:{pageSize,paginationToken}
+    });
+  }
+  async scheduleSelfShipAppointment(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    slotId:string,
+    body:unknown,
+    approved=false
+  ) {
+    const result=await this.call(
+      OPS.scheduleSelfShip,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId,slotId},
+        body,
+        approved
+      }
+    );
+
+    const mismatches:string[]=[];
+
+    if(
+      asRecord(result).selfShipAppointmentDetails===undefined
+    ){
+      mismatches.push(
+        '$.selfShipAppointmentDetails: missing scheduled appointment details'
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        result,
+        mismatches
+      )
+    };
+  }
+  cancelSelfShipAppointment(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string,
+    body:unknown,
+    approved=false
+  ) {
+    return this.callAsync<{operationId:string}>(
+      OPS.cancelSelfShip,
+      marketplaceId,
+      {
+        ids:{planId,shipmentId},
+        body,
+        approved
+      }
+    );
+  }
+  getDeliveryChallanDocument(
+    marketplaceId:string,
+    planId:string,
+    shipmentId:string
+  ) {
+    return this.call(OPS.deliveryChallan,marketplaceId,{
+      ids:{planId,shipmentId}
+    });
   }
 }

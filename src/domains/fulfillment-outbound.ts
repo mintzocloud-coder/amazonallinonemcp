@@ -3,17 +3,21 @@ import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 import { deepSubsetMismatches, pickDefined, recordAt, verificationEvidence } from '../core/verification.js';
 
-const op=(id:string,method:OperationDescriptor['method'],path:string,risk:OperationDescriptor['risk']='read'):OperationDescriptor=>({
-  id:`fulfillmentOutbound.${id}.2020-07-01`,method,path,risk,defaultRatePerSecond:2,defaultBurst:30
+const op=(id:string,method:OperationDescriptor['method'],path:string,risk:OperationDescriptor['risk']='read',version='2026-07-04'):OperationDescriptor=>({
+  id:`fulfillmentOutbound.${id}.${version}`,method,path,risk,defaultRatePerSecond:2,defaultBurst:30
 });
-const PREVIEW=op('getFulfillmentPreview','POST','/fba/outbound/2020-07-01/fulfillmentOrders/preview');
-const LIST=op('listAllFulfillmentOrders','GET','/fba/outbound/2020-07-01/fulfillmentOrders');
-const CREATE=op('createFulfillmentOrder','POST','/fba/outbound/2020-07-01/fulfillmentOrders','high-risk-write');
-const GET=op('getFulfillmentOrder','GET','/fba/outbound/2020-07-01/fulfillmentOrders/{id}');
-const UPDATE=op('updateFulfillmentOrder','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}','high-risk-write');
-const CANCEL=op('cancelFulfillmentOrder','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}/cancel','high-risk-write');
-const TRACK=op('getPackageTrackingDetails','GET','/fba/outbound/2020-07-01/tracking');
-const RETURN=op('createFulfillmentReturn','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}/return','high-risk-write');
+// v2026-07-04 operations (official migration guide: https://developer-docs.amazon/sp-api/docs/fulfillment-outbound-migration-guide)
+const PREVIEW=op('getOrderPreview','POST','/fulfillment/outbound/2026-07-04/previews');
+const OFFERS=op('getOffers','POST','/fulfillment/outbound/2026-07-04/offers');
+const LIST=op('listOrders','GET','/fulfillment/outbound/2026-07-04/orders');
+const CREATE=op('createOrder','POST','/fulfillment/outbound/2026-07-04/orders','high-risk-write');
+const GET=op('getOrder','GET','/fulfillment/outbound/2026-07-04/orders/{orderId}');
+const UPDATE=op('updateOrder','PUT','/fulfillment/outbound/2026-07-04/orders/{orderId}','high-risk-write');
+const CANCEL=op('cancelOrder','PUT','/fulfillment/outbound/2026-07-04/orders/{orderId}/cancel','high-risk-write');
+// Superseded by the standalone Shipment Tracking API v2026-01-30 (getShipmentTracking)
+const TRACK=op('getShipmentTracking','GET','/tracking/2026-01-30/shipments/track','read','2026-01-30');
+// Deprecated in v2026-07-04 with no replacement; stays on the legacy version
+const RETURN=op('createFulfillmentReturn','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}/return','high-risk-write','2020-07-01');
 
 function asRecord(value:unknown):Record<string,unknown> {
   return value&&typeof value==='object'&&!Array.isArray(value)
@@ -33,46 +37,49 @@ function assertMarketplaceBody(
   }
 }
 
+function orderPath(descriptor:OperationDescriptor,orderId:string):OperationDescriptor {
+  return {...descriptor,path:descriptor.path.replace('{orderId}',encodeURIComponent(orderId))};
+}
+
 export class FulfillmentOutboundService {
   constructor(private readonly client:AmazonClient) {}
   preview(marketplaceId:string,body:unknown) {
     assertMarketplaceBody(marketplaceId,body);
     return this.client.request(PREVIEW,marketplaceId,{body});
   }
-  list(marketplaceId:string,queryStartDate:string,nextToken?:string) {
-    return this.client.request(LIST,marketplaceId,{query:{queryStartDate,nextToken}});
+  offers(marketplaceId:string,body:unknown) {
+    assertMarketplaceBody(marketplaceId,body);
+    return this.client.request(OFFERS,marketplaceId,{body});
   }
-  get(marketplaceId:string,id:string) {
-    return this.client.request({...GET,path:GET.path.replace('{id}',encodeURIComponent(id))},marketplaceId);
+  list(marketplaceId:string,updatedAfter:string,pageToken?:string,shipments?:'INCLUDE'|'EXCLUDE') {
+    return this.client.request(LIST,marketplaceId,{query:{updatedAfter,pageToken,shipments}});
+  }
+  get(marketplaceId:string,orderId:string,shipments?:'INCLUDE'|'EXCLUDE') {
+    return this.client.request(orderPath(GET,orderId),marketplaceId,{query:{shipments}});
   }
   async create(marketplaceId:string,body:unknown,approved=false) {
     assertMarketplaceBody(marketplaceId,body);
     assertExecutionAllowed({risk:'high-risk-write',approved});
     const input=asRecord(body);
-    const id=input.sellerFulfillmentOrderId;
+    const id=input.orderId;
     if(typeof id!=='string'||!id){
       throw new Error(
-        'createFulfillmentOrder requires sellerFulfillmentOrderId for post-write verification'
+        'createOrder requires orderId for post-write verification'
       );
     }
 
     const result=await this.client.request(CREATE,marketplaceId,{body});
     const readBack=await this.get(marketplaceId,id);
-    const order=recordAt(readBack,'payload','fulfillmentOrder');
+    const order=recordAt(readBack,'order');
     const expected=pickDefined(input,[
-      'sellerFulfillmentOrderId',
-      'marketplaceId',
-      'displayableOrderId',
-      'displayableOrderDate',
-      'displayableOrderComment',
-      'shippingSpeedCategory',
-      'destinationAddress',
-      'fulfillmentAction',
-      'fulfillmentPolicy',
-      'notificationEmails',
-      'featureConstraints'
+      'orderId',
+      'channel',
+      'fulfillmentConfiguration',
+      'destination',
+      'origin',
+      'lineItems'
     ]);
-    const mismatches=deepSubsetMismatches(order,expected,'$.payload.fulfillmentOrder');
+    const mismatches=deepSubsetMismatches(order,expected,'$.order');
 
     return {
       result,
@@ -80,34 +87,26 @@ export class FulfillmentOutboundService {
     };
   }
 
-  async update(marketplaceId:string,id:string,body:unknown,approved=false) {
-    assertMarketplaceBody(marketplaceId,body);
+  async update(marketplaceId:string,orderId:string,action:'SHIP'|'HOLD',approved=false) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
     const result=await this.client.request(
-      {...UPDATE,path:UPDATE.path.replace('{id}',encodeURIComponent(id))},
+      orderPath(UPDATE,orderId),
       marketplaceId,
-      {body}
+      {body:{fulfillmentConfiguration:{action}}}
     );
-    const readBack=await this.get(marketplaceId,id);
-    const order=recordAt(readBack,'payload','fulfillmentOrder');
-    const expected=pickDefined(body,[
-      'displayableOrderId',
-      'displayableOrderDate',
-      'displayableOrderComment',
-      'shippingSpeedCategory',
-      'destinationAddress',
-      'fulfillmentAction',
-      'fulfillmentPolicy',
-      'notificationEmails',
-      'featureConstraints'
-    ]);
+    const readBack=await this.get(marketplaceId,orderId);
+    const order=recordAt(readBack,'order');
     const mismatches=[
       ...deepSubsetMismatches(
-        order.sellerFulfillmentOrderId,
-        id,
-        '$.payload.fulfillmentOrder.sellerFulfillmentOrderId'
+        order.orderId,
+        orderId,
+        '$.order.orderId'
       ),
-      ...deepSubsetMismatches(order,expected,'$.payload.fulfillmentOrder')
+      ...deepSubsetMismatches(
+        asRecord(order.fulfillmentConfiguration).action,
+        action,
+        '$.order.fulfillmentConfiguration.action'
+      )
     ];
 
     return {
@@ -116,26 +115,26 @@ export class FulfillmentOutboundService {
     };
   }
 
-  async cancel(marketplaceId:string,id:string,approved=false) {
+  async cancel(marketplaceId:string,orderId:string,approved=false) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
     const result=await this.client.request(
-      {...CANCEL,path:CANCEL.path.replace('{id}',encodeURIComponent(id))},
+      orderPath(CANCEL,orderId),
       marketplaceId,
       {body:{}}
     );
-    const readBack=await this.get(marketplaceId,id);
-    const order=recordAt(readBack,'payload','fulfillmentOrder');
+    const readBack=await this.get(marketplaceId,orderId);
+    const order=recordAt(readBack,'order');
     const mismatches=[
       ...deepSubsetMismatches(
-        order.sellerFulfillmentOrderId,
-        id,
-        '$.payload.fulfillmentOrder.sellerFulfillmentOrderId'
+        order.orderId,
+        orderId,
+        '$.order.orderId'
       )
     ];
-    if(order.fulfillmentOrderStatus!=='Cancelled'){
+    if(order.status!=='CANCELLED'){
       mismatches.push(
-        '$.payload.fulfillmentOrder.fulfillmentOrderStatus: cancellation accepted but current status is '+
-        JSON.stringify(order.fulfillmentOrderStatus)
+        '$.order.status: cancellation accepted but current status is '+
+        JSON.stringify(order.status)
       );
     }
 
@@ -144,8 +143,12 @@ export class FulfillmentOutboundService {
       ...verificationEvidence(readBack,mismatches)
     };
   }
-  tracking(marketplaceId:string,packageTrackingId:string) {
-    return this.client.request(TRACK,marketplaceId,{query:{packageTrackingId}});
+  tracking(marketplaceId:string,packageTrackingId:string,carrierCode?:string,aftn?:string) {
+    return this.client.request(TRACK,marketplaceId,{query:{
+      'carrierTracking.trackingNumber':packageTrackingId,
+      'carrierTracking.carrierCode':carrierCode,
+      aftn
+    }});
   }
   async createReturn(
     marketplaceId:string,

@@ -4,6 +4,10 @@ import {
   verificationEvidence
 } from '../core/verification.js';
 import type { AdsClient, AdsOperation } from './client.js';
+import type {
+  SpBudgetRuleState,
+  SpBudgetRuleUpdateDetails
+} from './sp-budget-rules.js';
 
 function op(
   id:string,
@@ -64,6 +68,45 @@ const OPS={
     'audienceTaxonomy',
     'POST',
     '/audiences/taxonomy/list'
+  ),
+  // Verified against the Amazon-owned contract
+  // (amzn/ads-advanced-tools-docs, Amazon_Ads_API.postman_collection.json,
+  // "Update budget rules": PUT /sd/budgetRules). All other SD mutation
+  // methods stay gated by the check-tools.mjs SD write guard.
+  updateBudgetRules:op(
+    'updateBudgetRules',
+    'PUT',
+    '/sd/budgetRules',
+    'high-risk-write'
+  ),
+  getBudgetRule:op(
+    'getBudgetRule',
+    'GET',
+    '/sd/budgetRules/{budgetRuleId}',
+    'read'
+  ),
+  // SD creatives reference Creative Asset Library assets
+  // (assetId + assetVersion). Verified against the Amazon-owned contract
+  // (amzn/ads-advanced-tools-docs, Amazon_Ads_API.postman_collection.json,
+  // "Creatives": POST /sd/creatives, GET /sd/creatives, PUT /sd/creatives).
+  // NOTE: scripts/check-tools.mjs sdV3VerifiedWritePaths must also add
+  // '/sd/creatives' — check:tools is outside this task's scope.
+  creatives:op(
+    'creatives',
+    'GET',
+    '/sd/creatives'
+  ),
+  createCreatives:op(
+    'createCreatives',
+    'POST',
+    '/sd/creatives',
+    'high-risk-write'
+  ),
+  updateCreatives:op(
+    'updateCreatives',
+    'PUT',
+    '/sd/creatives',
+    'high-risk-write'
   )
 } as const;
 
@@ -76,6 +119,7 @@ interface CreateResult {
   adGroupId?:string|number;
   adId?:string|number;
   targetId?:string|number;
+  creativeId?:string|number;
 }
 
 function idString(value:unknown):string|undefined {
@@ -368,6 +412,136 @@ export class SponsoredDisplayV3Service {
     );
   }
 
+  listCreatives(profileId:string) {
+    return this.client.request<Record<string,unknown>[]>(
+      OPS.creatives,
+      profileId
+    );
+  }
+
+  async createCreatives(
+    profileId:string,
+    input:{
+      creatives:Array<{
+        assetId:string;
+        assetVersion:string;
+        adGroupId?:string|number;
+        creativeType?:string;
+        state?:SdState;
+      } & Record<string,unknown>>;
+      approved?:boolean;
+    }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    const result=await this.client.request<CreateResult[]>(
+      OPS.createCreatives,
+      profileId,
+      {body:input.creatives}
+    );
+
+    const createdIds:string[]=[];
+    for(let i=0;i<result.length;i++){
+      const row=result[i];
+      if(row?.code!==undefined&&row.code!=='SUCCESS'){
+        throw new Error(
+          'Sponsored Display creative create failed: '+
+          JSON.stringify(row)
+        );
+      }
+      const id=idString(row?.creativeId);
+      if(id)createdIds.push(id);
+    }
+
+    const creatives=await this.listCreatives(profileId);
+    const mismatches:string[]=[];
+    if(createdIds.length>0){
+      for(const id of createdIds){
+        if(!findById(creatives,'creativeId',id)){
+          mismatches.push(
+            '$.creatives: created creativeId '+
+            id+
+            ' not found in read-back'
+          );
+        }
+      }
+    }
+
+    return {
+      result,
+      creativeIds:createdIds,
+      ...verificationEvidence(
+        {creatives},
+        mismatches
+      )
+    };
+  }
+
+  async updateCreatives(
+    profileId:string,
+    input:{
+      creatives:Array<{
+        creativeId:string|number;
+      } & Record<string,unknown>>;
+      approved?:boolean;
+    }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    const result=await this.client.request<CreateResult[]>(
+      OPS.updateCreatives,
+      profileId,
+      {body:input.creatives}
+    );
+
+    for(const row of result){
+      if(row?.code!==undefined&&row.code!=='SUCCESS'){
+        throw new Error(
+          'Sponsored Display creative update failed: '+
+          JSON.stringify(row)
+        );
+      }
+    }
+
+    const creatives=await this.listCreatives(profileId);
+    const mismatches:string[]=[];
+    for(const expected of input.creatives){
+      const id=String(expected.creativeId);
+      const row=findById(creatives,'creativeId',id);
+      if(!row){
+        mismatches.push(
+          '$.creatives: creativeId '+
+          id+
+          ' not found in read-back'
+        );
+        continue;
+      }
+      mismatches.push(
+        ...deepSubsetMismatches(
+          row,
+          expected.state!==undefined
+            ? {state:expected.state}
+            : {},
+          '$.creatives['+id+']'
+        )
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        {creatives},
+        mismatches
+      )
+    };
+  }
+
   listTargets(profileId:string) {
     return this.client.request<Record<string,unknown>[]>(
       OPS.targets,
@@ -486,5 +660,87 @@ export class SponsoredDisplayV3Service {
         }
       }
     );
+  }
+
+  async updateBudgetRule(
+    profileId:string,
+    input:{
+      ruleId:string|number;
+      ruleState?:SpBudgetRuleState;
+      ruleDetails?:SpBudgetRuleUpdateDetails;
+      approved?:boolean;
+    }
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+
+    const result=await this.client.request<
+      Array<Record<string,unknown>>
+    >(
+      OPS.updateBudgetRules,
+      profileId,
+      {
+        body:{
+          budgetRulesDetails:[
+            {
+              ruleId:input.ruleId,
+              ...(input.ruleState!==undefined
+                ? {ruleState:input.ruleState}
+                : {}),
+              ...(input.ruleDetails!==undefined
+                ? {ruleDetails:input.ruleDetails}
+                : {})
+            }
+          ]
+        }
+      }
+    );
+
+    const readBack=await this.client.request<Record<string,unknown>>(
+      {
+        ...OPS.getBudgetRule,
+        path:OPS.getBudgetRule.path.replace(
+          '{budgetRuleId}',
+          encodeURIComponent(String(input.ruleId))
+        )
+      },
+      profileId
+    );
+
+    const readBackDetails=readBack.ruleDetails;
+    const candidates:Record<string,unknown>={
+      name:readBack.name,
+      ruleState:readBack.ruleState,
+      ...(readBackDetails&&typeof readBackDetails==='object'
+        ? readBackDetails as Record<string,unknown>
+        : {})
+    };
+
+    const mismatches:string[]=[
+      ...deepSubsetMismatches(
+        candidates.ruleState,
+        input.ruleState,
+        '$.ruleState'
+      )
+    ];
+    if(input.ruleDetails?.name!==undefined){
+      mismatches.push(
+        ...deepSubsetMismatches(
+          candidates.name,
+          input.ruleDetails.name,
+          '$.name'
+        )
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        {budgetRule:readBack},
+        mismatches
+      )
+    };
   }
 }

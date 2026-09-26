@@ -10,6 +10,24 @@ const LIST: OperationDescriptor = {
   defaultBurst: 30
 };
 
+const BALANCES: OperationDescriptor = {
+  id: 'finances.listBalances.v2024-06-19',
+  method: 'GET',
+  path: '/finances/2024-06-19/balances',
+  risk: 'read',
+  defaultRatePerSecond: 0.5,
+  defaultBurst: 30
+};
+
+const SUMMARY: OperationDescriptor = {
+  id: 'finances.getSummary.v2024-06-19',
+  method: 'GET',
+  path: '/finances/2024-06-19/summary',
+  risk: 'read',
+  defaultRatePerSecond: 0.5,
+  defaultBurst: 30
+};
+
 export class FinancesV2024 {
   constructor(private readonly client: AmazonClient) {}
 
@@ -30,6 +48,32 @@ export class FinancesV2024 {
         transactionStatus: input.transactionStatus,
         relatedIdentifierName: input.relatedIdentifierName,
         relatedIdentifierValue: input.relatedIdentifierValue
+      }
+    });
+  }
+
+  listBalances(marketplaceId: string, input: {
+    nextToken?: string;
+    pageSize?: number;
+  } = {}) {
+    return this.client.request(BALANCES, marketplaceId, {
+      query: {
+        marketplaceId,
+        nextToken: input.nextToken,
+        pageSize: input.pageSize
+      }
+    });
+  }
+
+  getSummary(marketplaceId: string, input: {
+    postedAfter?: string;
+    postedBefore?: string;
+  } = {}) {
+    return this.client.request(SUMMARY, marketplaceId, {
+      query: {
+        marketplaceId,
+        postedAfter: input.postedAfter,
+        postedBefore: input.postedBefore
       }
     });
   }

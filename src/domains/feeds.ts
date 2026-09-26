@@ -133,4 +133,39 @@ export class ListingsFeedService {
   getFeedDocument(marketplaceId:string,documentId:string) {
     return this.client.request({...DOC,path:DOC.path.replace('{documentId}',encodeURIComponent(documentId))},marketplaceId);
   }
+
+  async createFeedDocument(marketplaceId:string,input:{
+    contentType:string;
+  },approved=false) {
+    assertExecutionAllowed({risk:'reversible-write',approved});
+    return this.client.request<{feedDocumentId:string;url:string}>(CREATE_DOC,marketplaceId,{
+      body:{contentType:input.contentType}
+    });
+  }
+
+  async createFeed(marketplaceId:string,input:{
+    feedType:string;marketplaceIds?:string[];inputFeedDocumentId:string;feedOptions?:Record<string,string>;
+  },approved=false) {
+    assertExecutionAllowed({risk:'high-risk-write',approved});
+    const submitted=await this.client.request<{feedId:string}>(CREATE_FEED,marketplaceId,{
+      body:{
+        feedType:input.feedType,
+        marketplaceIds:input.marketplaceIds??[marketplaceId],
+        inputFeedDocumentId:input.inputFeedDocumentId,
+        feedOptions:input.feedOptions
+      }
+    });
+    if(!submitted.feedId){
+      throw new Error('createFeed returned no feedId');
+    }
+    return {
+      feedId:submitted.feedId,
+      verified:false,
+      verificationStatus:'pending' as const,
+      readBack:submitted,
+      mismatches:[
+        `${input.feedType} was accepted by Amazon and requires asynchronous feed-status/result-document verification`
+      ]
+    };
+  }
 }

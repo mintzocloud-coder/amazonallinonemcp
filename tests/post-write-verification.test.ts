@@ -44,11 +44,9 @@ describe('post-write domain verification',()=>{
     const request=vi.fn()
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({
-        payload:{
-          fulfillmentOrder:{
-            sellerFulfillmentOrderId:'MCF1',
-            fulfillmentOrderStatus:'Processing'
-          }
+        order:{
+          orderId:'MCF1',
+          status:'PROCESSING'
         }
       });
 
@@ -61,7 +59,7 @@ describe('post-write domain verification',()=>{
 
     expect(result.verified).toBe(false);
     expect(result.verificationStatus).toBe('pending');
-    expect(result.mismatches?.join(' ')).toMatch(/Processing/);
+    expect(result.mismatches?.join(' ')).toMatch(/PROCESSING/);
   });
 
   it('verifies AWD inbound creation and documented DRAFT status',async()=>{

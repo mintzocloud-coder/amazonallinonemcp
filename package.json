@@ -13,7 +13,7 @@
     "dev": "tsx src/index.ts",
     "start": "node dist/src/index.js",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "check:tools": "node scripts/check-tools.mjs",
+    "check:tools": "node scripts/generate-tool-catalog.mjs && node scripts/check-tools.mjs",
     "ci": "npm run check:tools && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

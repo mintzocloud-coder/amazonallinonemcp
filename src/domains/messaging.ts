@@ -15,6 +15,15 @@ const ACTIONS:OperationDescriptor={
   defaultBurst:5
 };
 
+const ORDER_ATTRIBUTES:OperationDescriptor={
+  id:'messaging.getMessagingOrderAttributes.v1',
+  method:'GET',
+  path:'/messaging/v1/orders/{amazonOrderId}/attributes',
+  risk:'read',
+  defaultRatePerSecond:1,
+  defaultBurst:5
+};
+
 function collectHrefs(
   value:unknown,
   out=new Set<string>()
@@ -77,6 +86,27 @@ export class MessagingService {
       {
         ...ACTIONS,
         path:ACTIONS.path.replace(
+          '{amazonOrderId}',
+          encodeURIComponent(amazonOrderId)
+        )
+      },
+      marketplaceId,
+      {
+        query:{
+          marketplaceIds:marketplaceId
+        }
+      }
+    );
+  }
+
+  getOrderAttributes(
+    marketplaceId:string,
+    amazonOrderId:string
+  ) {
+    return this.client.request(
+      {
+        ...ORDER_ATTRIBUTES,
+        path:ORDER_ATTRIBUTES.path.replace(
           '{amazonOrderId}',
           encodeURIComponent(amazonOrderId)
         )

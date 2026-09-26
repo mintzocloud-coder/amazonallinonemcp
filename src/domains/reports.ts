@@ -10,6 +10,10 @@ const LIST:OperationDescriptor={id:'reports.getReports',method:'GET',path:`${BAS
 const GET:OperationDescriptor={id:'reports.getReport',method:'GET',path:`${BASE}/reports/{reportId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
 const CANCEL:OperationDescriptor={id:'reports.cancelReport',method:'DELETE',path:`${BASE}/reports/{reportId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
 const DOC:OperationDescriptor={id:'reports.getReportDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
+const SCHEDULES:OperationDescriptor={id:'reports.getReportSchedules',method:'GET',path:`${BASE}/schedules`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+const CREATE_SCHEDULE:OperationDescriptor={id:'reports.createReportSchedule',method:'POST',path:`${BASE}/schedules`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+const GET_SCHEDULE:OperationDescriptor={id:'reports.getReportSchedule',method:'GET',path:`${BASE}/schedules/{reportScheduleId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+const CANCEL_SCHEDULE:OperationDescriptor={id:'reports.cancelReportSchedule',method:'DELETE',path:`${BASE}/schedules/{reportScheduleId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
 
 export class ReportsService {
   constructor(private readonly client:AmazonClient,private readonly jobs:JobStore,private readonly sellerId:string) {}
@@ -115,5 +119,36 @@ export class ReportsService {
 
   document(marketplaceId:string,documentId:string) {
     return this.client.request({...DOC,path:DOC.path.replace('{documentId}',encodeURIComponent(documentId))},marketplaceId);
+  }
+
+  listSchedules(marketplaceId:string,input:{
+    reportTypes?:string[];nextToken?:string;pageSize?:number;
+  }={}) {
+    return this.client.request(SCHEDULES,marketplaceId,{query:{
+      reportTypes:input.reportTypes?.join(','),
+      nextToken:input.nextToken,
+      pageSize:input.pageSize
+    }});
+  }
+
+  async createSchedule(marketplaceId:string,input:{
+    reportType:string;marketplaceIds?:string[];period:string;nextReportCreationTime?:string;
+  },approved=false) {
+    assertExecutionAllowed({risk:'reversible-write',approved});
+    return this.client.request(CREATE_SCHEDULE,marketplaceId,{body:{
+      reportType:input.reportType,
+      marketplaceIds:input.marketplaceIds??[marketplaceId],
+      period:input.period,
+      nextReportCreationTime:input.nextReportCreationTime
+    }});
+  }
+
+  getSchedule(marketplaceId:string,reportScheduleId:string) {
+    return this.client.request({...GET_SCHEDULE,path:GET_SCHEDULE.path.replace('{reportScheduleId}',encodeURIComponent(reportScheduleId))},marketplaceId);
+  }
+
+  cancelSchedule(marketplaceId:string,reportScheduleId:string,approved=false) {
+    assertExecutionAllowed({risk:'reversible-write',approved});
+    return this.client.request({...CANCEL_SCHEDULE,path:CANCEL_SCHEDULE.path.replace('{reportScheduleId}',encodeURIComponent(reportScheduleId))},marketplaceId);
   }
 }

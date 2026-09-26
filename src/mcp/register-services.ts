@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
-import { toolResult } from './result.js';
+import { guardToolHandler } from './result.js';
 import {
   servicesAddAppointmentBodySchema,
   servicesRescheduleAppointmentBodySchema,
@@ -27,8 +27,9 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().services.getJob(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services get job' }
+  },input=>guardToolHandler(async () => await runtime().services.getJob(
     input.marketplaceId,input.serviceJobId
   )));
 
@@ -37,8 +38,9 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:querySchema
-    })
-  },async input=>toolResult(await runtime().services.listJobs(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services list jobs' }
+  },input=>guardToolHandler(async () => await runtime().services.listJobs(
     input.marketplaceId,input.query
   )));
 
@@ -48,8 +50,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.cancelJob(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Services cancel job' }
+  },input=>guardToolHandler(async () => await runtime().services.cancelJob(
     input.marketplaceId,input.serviceJobId,input.approved
   )));
 
@@ -59,8 +62,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.completeJob(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Services complete job' }
+  },input=>guardToolHandler(async () => await runtime().services.completeJob(
     input.marketplaceId,input.serviceJobId,input.approved
   )));
 
@@ -71,8 +75,9 @@ export function registerServicesTools(
       serviceJobId:z.string().min(1),
       body:servicesAddAppointmentBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.addAppointment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Services add appointment' }
+  },input=>guardToolHandler(async () => await runtime().services.addAppointment(
     input.marketplaceId,input.serviceJobId,input.body,input.approved
   )));
 
@@ -84,8 +89,9 @@ export function registerServicesTools(
       appointmentId:z.string().min(1),
       body:servicesRescheduleAppointmentBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.rescheduleAppointment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Services reschedule appointment' }
+  },input=>guardToolHandler(async () => await runtime().services.rescheduleAppointment(
     input.marketplaceId,input.serviceJobId,input.appointmentId,input.body,input.approved
   )));
 
@@ -97,8 +103,9 @@ export function registerServicesTools(
       appointmentId:z.string().min(1),
       body:servicesAssignResourcesBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.assignResources(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Services assign appointment resources' }
+  },input=>guardToolHandler(async () => await runtime().services.assignResources(
     input.marketplaceId,input.serviceJobId,input.appointmentId,input.body,input.approved
   )));
 
@@ -110,8 +117,9 @@ export function registerServicesTools(
       appointmentId:z.string().min(1),
       body:servicesSetFulfillmentBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.setFulfillment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Services set appointment fulfillment' }
+  },input=>guardToolHandler(async () => await runtime().services.setFulfillment(
     input.marketplaceId,input.serviceJobId,input.appointmentId,input.body,input.approved
   )));
 
@@ -121,8 +129,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
       body:servicesRangeCapacityBodySchema
-    })
-  },async input=>toolResult(await runtime().services.rangeCapacity(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services get range capacity' }
+  },input=>guardToolHandler(async () => await runtime().services.rangeCapacity(
     input.marketplaceId,input.resourceId,input.body
   )));
 
@@ -132,8 +141,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
       body:servicesFixedCapacityBodySchema
-    })
-  },async input=>toolResult(await runtime().services.fixedCapacity(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services get fixed capacity' }
+  },input=>guardToolHandler(async () => await runtime().services.fixedCapacity(
     input.marketplaceId,input.resourceId,input.body
   )));
 
@@ -144,8 +154,9 @@ export function registerServicesTools(
       resourceId:z.string().min(1),
       body:servicesUpdateScheduleBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.updateSchedule(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Services update schedule' }
+  },input=>guardToolHandler(async () => await runtime().services.updateSchedule(
     input.marketplaceId,input.resourceId,input.body,input.approved
   )));
 
@@ -155,8 +166,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       body:servicesReservationBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.createReservation(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Services create reservation' }
+  },input=>guardToolHandler(async () => await runtime().services.createReservation(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -167,8 +179,9 @@ export function registerServicesTools(
       reservationId:z.string().min(1),
       body:servicesReservationBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.updateReservation(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Services update reservation' }
+  },input=>guardToolHandler(async () => await runtime().services.updateReservation(
     input.marketplaceId,input.reservationId,input.body,input.approved
   )));
 
@@ -178,8 +191,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       reservationId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().services.cancelReservation(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Services cancel reservation' }
+  },input=>guardToolHandler(async () => await runtime().services.cancelReservation(
     input.marketplaceId,input.reservationId,input.approved
   )));
 
@@ -189,8 +203,9 @@ export function registerServicesTools(
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
       query:querySchema
-    })
-  },async input=>toolResult(await runtime().services.getJobAppointmentSlots(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services get job appointment slots' }
+  },input=>guardToolHandler(async () => await runtime().services.getJobAppointmentSlots(
     input.marketplaceId,input.serviceJobId,input.query
   )));
 
@@ -199,8 +214,9 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:querySchema
-    })
-  },async input=>toolResult(await runtime().services.getAppointmentSlots(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services get appointment slots' }
+  },input=>guardToolHandler(async () => await runtime().services.getAppointmentSlots(
     input.marketplaceId,input.query
   )));
 
@@ -209,8 +225,9 @@ export function registerServicesTools(
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:servicesUploadDocumentBodySchema
-    })
-  },async input=>toolResult(await runtime().services.createDocumentUploadDestination(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Services create document upload destination' }
+  },input=>guardToolHandler(async () => await runtime().services.createDocumentUploadDestination(
     input.marketplaceId,input.body
   )));
 }

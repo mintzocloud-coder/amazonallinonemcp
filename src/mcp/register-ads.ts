@@ -1,7 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AdsRuntime } from '../ads/runtime.js';
-import { toolResult } from './result.js';
+import { guardToolHandler } from './result.js';
+import { PortfoliosService } from '../ads/portfolios.js';
+import { MarketingStreamService } from '../ads/marketing-stream.js';
+import { RecommendationsService } from '../ads/recommendations.js';
+import { BrandStoresService } from '../ads/brand-stores.js';
+import { BillingService } from '../ads/billing.js';
+import { SponsoredProductsOptimizationRulesService } from '../ads/sp-optimization-rules.js';
+import { SponsoredBrandsBudgetRulesService } from '../ads/sb-budget-rules.js';
 
 const sbAssetImageSchema=z.object({
   assetId:z.string().min(1),
@@ -92,46 +99,49 @@ export function registerAdsTools(
   server.registerTool('ads_list_profiles', {
     description:
       'List all Amazon Ads profiles discovered for the linked regional Ads account. Use this to FIND the right profileId before any other Ads call; use ads_refresh_profiles if the list looks stale, and ads_profile_status to see which profile is currently selected. No parameters needed. Read-only.',
-    inputSchema: z.object({})
-  }, async () => {
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list profiles' }
+  }, () => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult({
+    return {
       region: ads.session.region,
       selectedProfileId: ads.session.selectedProfileId,
       profiles: ads.session.profiles
-    });
-  });
+    };
+  }));
 
   server.registerTool('ads_refresh_profiles', {
     description:
       'Re-fetch the Amazon Ads profile list live from the linked regional Ads endpoint. Use this when ads_list_profiles looks outdated — it pulls fresh profiles instead of the cached session list. No parameters needed. Read-only.',
-    inputSchema: z.object({})
-  }, async () => {
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads refresh profiles' }
+  }, () => guardToolHandler(async () => {
     const ads = runtime();
     const profiles = await ads.client.listProfiles();
-    return toolResult({
+    return {
       region: ads.session.region,
       profiles
-    });
-  });
+    };
+  }));
 
   server.registerTool('ads_profile_status', {
     description:
       'Show whether Amazon Ads is linked and which profile is currently selected, including that profile\'s details. Use this to confirm the active profile before other Ads calls; use ads_list_profiles to find a different one. Takes an optional profileId, defaulting to the selected profile. Read-only.',
     inputSchema: z.object({
       profileId: z.string().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads profile status' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
     const selected = input.profileId ?? ads.session.selectedProfileId;
-    return toolResult({
+    return {
       linked: true,
       region: ads.session.region,
       selectedProfileId: selected,
       profile:
         ads.session.profiles.find(p => p.profileId === selected) ?? null
-    });
-  });
+    };
+  }));
 
   server.registerTool('ads_sp_list_campaigns', {
     description: 'List Sponsored Products campaigns — keyword- and product-targeted ads on Amazon product and search pages — for one Ads profile. Use this to FIND campaigns by filters; use ads_sp_get_campaign only when you already have the campaignId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter; page with pageSize and startIndex. Read-only.',
@@ -141,22 +151,24 @@ export function registerAdsTools(
       campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       pageSize: z.number().int().min(1).max(1000).optional(),
       startIndex: z.number().int().min(0).optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list campaigns' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.listCampaigns(input.profileId,input));
-  });
+    return await ads.sponsoredProducts.listCampaigns(input.profileId,input);
+  }));
 
   server.registerTool('ads_sp_get_campaign', {
     description: 'Fetch exactly one Sponsored Products campaign by its campaignId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and campaignId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.union([z.string(),z.number()])
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp get campaign' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.getCampaign(input.profileId,input.campaignId));
-  });
+    return await ads.sponsoredProducts.getCampaign(input.profileId,input.campaignId);
+  }));
 
   server.registerTool('ads_sp_list_ad_groups', {
     description: 'List Sponsored Products ad groups for one Ads profile. Use this to FIND ad groups by filters; use ads_sp_get_ad_group only when you already have the adGroupId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
@@ -167,22 +179,24 @@ export function registerAdsTools(
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       pageSize: z.number().int().min(1).max(1000).optional(),
       startIndex: z.number().int().min(0).optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list ad groups' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.listAdGroups(input.profileId,input));
-  });
+    return await ads.sponsoredProducts.listAdGroups(input.profileId,input);
+  }));
 
   server.registerTool('ads_sp_get_ad_group', {
     description: 'Fetch exactly one Sponsored Products ad group by its adGroupId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and adGroupId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupId: z.union([z.string(),z.number()])
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp get ad group' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.getAdGroup(input.profileId,input.adGroupId));
-  });
+    return await ads.sponsoredProducts.getAdGroup(input.profileId,input.adGroupId);
+  }));
 
   server.registerTool('ads_sp_list_keywords', {
     description: 'List Sponsored Products keyword targets for one Ads profile. Use this to FIND keywords by filters; use ads_sp_get_keyword only when you already have the keywordId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter, keywordIdFilter, matchTypeFilter (EXACT, PHRASE, BROAD); page with pageSize and startIndex. Read-only.',
@@ -195,22 +209,24 @@ export function registerAdsTools(
       matchTypeFilter: z.enum(['EXACT','PHRASE','BROAD']).optional(),
       pageSize: z.number().int().min(1).max(1000).optional(),
       startIndex: z.number().int().min(0).optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list keywords' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.listKeywords(input.profileId,input));
-  });
+    return await ads.sponsoredProducts.listKeywords(input.profileId,input);
+  }));
 
   server.registerTool('ads_sp_get_keyword', {
     description: 'Fetch exactly one Sponsored Products keyword by its keywordId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and keywordId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       keywordId: z.union([z.string(),z.number()])
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp get keyword' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.getKeyword(input.profileId,input.keywordId));
-  });
+    return await ads.sponsoredProducts.getKeyword(input.profileId,input.keywordId);
+  }));
 
   server.registerTool('ads_sp_list_targets', {
     description: 'List Sponsored Products product and category targets (ASIN- and category-based targeting) for one Ads profile. Use this to FIND targets by filters; use ads_sp_get_target only when you already have the targetId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
@@ -221,22 +237,24 @@ export function registerAdsTools(
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       pageSize: z.number().int().min(1).max(1000).optional(),
       startIndex: z.number().int().min(0).optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list targets' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.listTargets(input.profileId,input));
-  });
+    return await ads.sponsoredProducts.listTargets(input.profileId,input);
+  }));
 
   server.registerTool('ads_sp_get_target', {
     description: 'Fetch exactly one Sponsored Products target by its targetId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and targetId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       targetId: z.union([z.string(),z.number()])
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp get target' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.getTarget(input.profileId,input.targetId));
-  });
+    return await ads.sponsoredProducts.getTarget(input.profileId,input.targetId);
+  }));
 
   server.registerTool('ads_sp_list_product_ads', {
     description: 'List Sponsored Products product ads (the advertised ASINs) for one Ads profile. Use this to FIND ads by filters; use ads_sp_get_product_ad only when you already have the adId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
@@ -247,22 +265,24 @@ export function registerAdsTools(
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       pageSize: z.number().int().min(1).max(1000).optional(),
       startIndex: z.number().int().min(0).optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list product ads' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.listProductAds(input.profileId,input));
-  });
+    return await ads.sponsoredProducts.listProductAds(input.profileId,input);
+  }));
 
   server.registerTool('ads_sp_get_product_ad', {
     description: 'Fetch exactly one Sponsored Products product ad by its adId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and adId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adId: z.union([z.string(),z.number()])
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp get product ad' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProducts.getProductAd(input.profileId,input.adId));
-  });
+    return await ads.sponsoredProducts.getProductAd(input.profileId,input.adId);
+  }));
 
 
   server.registerTool('ads_check_program_eligibility', {
@@ -271,14 +291,15 @@ export function registerAdsTools(
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       skipAllBillingChecks: z.boolean().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads check program eligibility' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.officialMcp.eligibilityPrograms(
+    return await ads.officialMcp.eligibilityPrograms(
       input.advertiserAccountId,
       input.skipAllBillingChecks
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_check_product_eligibility', {
     description:
@@ -288,16 +309,17 @@ export function registerAdsTools(
       productDetailsList: z.array(z.unknown()).min(1),
       adType: z.enum(['sp','sb','sd']),
       locale: z.string().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads check product eligibility' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.officialMcp.productEligibility(
+    return await ads.officialMcp.productEligibility(
       input.advertiserAccountId,
       input.productDetailsList,
       input.adType,
       input.locale
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_create_campaign_report', {
     description:
@@ -305,14 +327,15 @@ export function registerAdsTools(
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       reports: z.array(z.unknown()).min(1)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads create campaign report' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.officialMcp.createCampaignReport(
+    return await ads.officialMcp.createCampaignReport(
       input.advertiserAccountId,
       input.reports
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_create_report', {
     description:
@@ -320,25 +343,27 @@ export function registerAdsTools(
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       reports: z.array(z.unknown()).min(1)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads create report' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.officialMcp.createReport(
+    return await ads.officialMcp.createReport(
       input.advertiserAccountId,
       input.reports
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_retrieve_report', {
     description:
       'Fetch the results of one or more already-created unified Amazon Ads reports. Use this only after ads_create_report or ads_create_campaign_report has created a report; it accepts up to 50 reportIds. Requires reportIds (max 50). Read-only.',
     inputSchema: z.object({
       reportIds: z.array(z.string().min(1)).min(1).max(50)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads retrieve report' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.officialMcp.retrieveReport(input.reportIds));
-  });
+    return await ads.officialMcp.retrieveReport(input.reportIds);
+  }));
 
 
   server.registerTool('ads_sp_update_campaign', {
@@ -357,14 +382,15 @@ export function registerAdsTools(
         value.state !== undefined ||
         value.dailyBudget !== undefined,
       { message: 'At least one campaign field must be changed' }
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update campaign' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProductsWrites.updateCampaign(
+    return await ads.sponsoredProductsWrites.updateCampaign(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sp_update_ad_group', {
     description:
@@ -382,14 +408,15 @@ export function registerAdsTools(
         value.state !== undefined ||
         value.defaultBid !== undefined,
       { message: 'At least one ad-group field must be changed' }
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update ad group' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProductsWrites.updateAdGroup(
+    return await ads.sponsoredProductsWrites.updateAdGroup(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sp_update_keyword', {
     description:
@@ -403,14 +430,15 @@ export function registerAdsTools(
     }).refine(
       value => value.state !== undefined || value.bid !== undefined,
       { message: 'At least one keyword field must be changed' }
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update keyword' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProductsWrites.updateKeyword(
+    return await ads.sponsoredProductsWrites.updateKeyword(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sp_create_keyword', {
     description:
@@ -424,14 +452,15 @@ export function registerAdsTools(
       bid: z.number().positive().optional(),
       state: z.enum(['ENABLED','PAUSED']).optional(),
       approved: z.literal(true)
-    })
-  }, async input => {
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create keyword' }
+  }, input => guardToolHandler(async () => {
     const ads = runtime();
-    return toolResult(await ads.sponsoredProductsWrites.createKeyword(
+    return await ads.sponsoredProductsWrites.createKeyword(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
 
   server.registerTool('ads_sb_list_campaigns', {
@@ -447,14 +476,15 @@ export function registerAdsTools(
       portfolioIds: z.array(z.string().min(1)).max(10).optional(),
       maxResults: z.number().int().min(1).max(100).optional(),
       nextToken: z.string().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb list campaigns' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.listCampaigns(
+    return await ads.sponsoredBrands.listCampaigns(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_get_campaign', {
     description:
@@ -462,14 +492,15 @@ export function registerAdsTools(
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.string().min(1)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb get campaign' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.getCampaign(
+    return await ads.sponsoredBrands.getCampaign(
       input.profileId,
       input.campaignId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_update_campaign', {
     description:
@@ -505,14 +536,15 @@ export function registerAdsTools(
       value.bidStrategy !== undefined ||
       value.placementBidAdjustments !== undefined,
       {message:'At least one campaign field must be changed'}
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb update campaign' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.updateCampaign(
+    return await ads.sponsoredBrands.updateCampaign(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_list_ad_groups', {
     description:
@@ -526,14 +558,15 @@ export function registerAdsTools(
       nameMatchType: z.enum(['BROAD_MATCH','EXACT_MATCH']).optional(),
       maxResults: z.number().int().min(1).max(100).optional(),
       nextToken: z.string().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb list ad groups' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.listAdGroups(
+    return await ads.sponsoredBrands.listAdGroups(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_get_ad_group', {
     description:
@@ -541,14 +574,15 @@ export function registerAdsTools(
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupId: z.string().min(1)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb get ad group' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.getAdGroup(
+    return await ads.sponsoredBrands.getAdGroup(
       input.profileId,
       input.adGroupId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_update_ad_group', {
     description:
@@ -562,14 +596,15 @@ export function registerAdsTools(
     }).refine(
       value => value.name !== undefined || value.state !== undefined,
       {message:'At least one ad-group field must be changed'}
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb update ad group' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.updateAdGroup(
+    return await ads.sponsoredBrands.updateAdGroup(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_list_ads', {
     description:
@@ -584,14 +619,15 @@ export function registerAdsTools(
       nameMatchType: z.enum(['BROAD_MATCH','EXACT_MATCH']).optional(),
       maxResults: z.number().int().min(1).max(100).optional(),
       nextToken: z.string().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb list ads' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.listAds(
+    return await ads.sponsoredBrands.listAds(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_get_ad', {
     description:
@@ -599,14 +635,15 @@ export function registerAdsTools(
     inputSchema: z.object({
       profileId: z.string().min(1),
       adId: z.string().min(1)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb get ad' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.getAd(
+    return await ads.sponsoredBrands.getAd(
       input.profileId,
       input.adId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_update_ad', {
     description:
@@ -620,14 +657,15 @@ export function registerAdsTools(
     }).refine(
       value => value.name !== undefined || value.state !== undefined,
       {message:'At least one ad field must be changed'}
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb update ad' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.updateAd(
+    return await ads.sponsoredBrands.updateAd(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_list_targets', {
     description:
@@ -655,14 +693,15 @@ export function registerAdsTools(
       negative: z.boolean().optional(),
       maxResults: z.number().int().min(1).max(5000).optional(),
       nextToken: z.string().optional()
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb list targets' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.listTargets(
+    return await ads.sponsoredBrands.listTargets(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_get_target', {
     description:
@@ -670,14 +709,15 @@ export function registerAdsTools(
     inputSchema: z.object({
       profileId: z.string().min(1),
       targetId: z.string().min(1)
-    })
-  }, async input => {
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb get target' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.getTarget(
+    return await ads.sponsoredBrands.getTarget(
       input.profileId,
       input.targetId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_update_target', {
     description:
@@ -691,14 +731,15 @@ export function registerAdsTools(
     }).refine(
       value => value.state !== undefined || value.bid !== undefined,
       {message:'At least one target field must be changed'}
-    )
-  }, async input => {
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb update target' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.updateTarget(
+    return await ads.sponsoredBrands.updateTarget(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
 
   server.registerTool('ads_sb_create_campaign', {
@@ -733,14 +774,15 @@ export function registerAdsTools(
         percentage: z.number().int()
       }).strict()).max(4).optional(),
       approved: z.literal(true)
-    })
-  }, async input => {
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sb create campaign' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.createCampaign(
+    return await ads.sponsoredBrands.createCampaign(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_create_ad_group', {
     description:
@@ -751,14 +793,15 @@ export function registerAdsTools(
       name: z.string().min(1),
       state: z.enum(['ENABLED','PAUSED']).optional(),
       approved: z.literal(true)
-    })
-  }, async input => {
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sb create ad group' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.createAdGroup(
+    return await ads.sponsoredBrands.createAdGroup(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_create_target', {
     description:
@@ -817,14 +860,15 @@ export function registerAdsTools(
           approved: z.literal(true)
         }).strict()
       ])
-    })
-  }, async input => {
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sb create target' }
+  }, input => guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.createTarget(
+    return await ads.sponsoredBrands.createTarget(
       input.profileId,
       input.target
-    ));
-  });
+    );
+  }));
 
 
   server.registerTool('ads_sb_create_ad', {
@@ -837,14 +881,15 @@ export function registerAdsTools(
       state:z.enum(['ENABLED','PAUSED']).optional(),
       creative:sbCreativeSchema,
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sb create ad' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.createAd(
+    return await ads.sponsoredBrands.createAd(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
 
   server.registerTool('ads_sb_delete_campaign',{
@@ -854,13 +899,14 @@ export function registerAdsTools(
       profileId:z.string().min(1),
       campaignId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb delete campaign' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.deleteCampaign(
+    return await ads.sponsoredBrands.deleteCampaign(
       input.profileId,input.campaignId,input.approved
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_delete_ad_group',{
     description:
@@ -869,13 +915,14 @@ export function registerAdsTools(
       profileId:z.string().min(1),
       adGroupId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb delete ad group' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.deleteAdGroup(
+    return await ads.sponsoredBrands.deleteAdGroup(
       input.profileId,input.adGroupId,input.approved
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_delete_ad',{
     description:
@@ -884,13 +931,14 @@ export function registerAdsTools(
       profileId:z.string().min(1),
       adId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb delete ad' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.deleteAd(
+    return await ads.sponsoredBrands.deleteAd(
       input.profileId,input.adId,input.approved
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sb_delete_target',{
     description:
@@ -899,13 +947,14 @@ export function registerAdsTools(
       profileId:z.string().min(1),
       targetId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb delete target' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredBrands.deleteTarget(
+    return await ads.sponsoredBrands.deleteTarget(
       input.profileId,input.targetId,input.approved
-    ));
-  });
+    );
+  }));
 
 
   server.registerTool('ads_sd_list_campaigns',{
@@ -913,13 +962,14 @@ export function registerAdsTools(
       'List Sponsored Display campaigns — audience and retargeting display ads shown on and off Amazon. Use this to see current SD campaigns; use ads_sd_create_campaign to add a new one. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
-    })
-  },async input=>{
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd list campaigns' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.listCampaigns(
+    return await ads.sponsoredDisplay.listCampaigns(
       input.profileId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_create_campaign',{
     description:
@@ -934,27 +984,29 @@ export function registerAdsTools(
       tactic:z.enum(['T00020','T00030']),
       state:z.enum(['enabled','paused']).optional(),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sd create campaign' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.createCampaign(
+    return await ads.sponsoredDisplay.createCampaign(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_list_ad_groups',{
     description:
       'List Sponsored Display ad groups. Use this to see current SD ad groups; use ads_sd_create_ad_group to add a new one. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
-    })
-  },async input=>{
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd list ad groups' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.listAdGroups(
+    return await ads.sponsoredDisplay.listAdGroups(
       input.profileId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_create_ad_group',{
     description:
@@ -968,40 +1020,43 @@ export function registerAdsTools(
       state:z.enum(['enabled','paused']).optional(),
       creativeType:z.literal('IMAGE').optional(),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sd create ad group' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.createAdGroup(
+    return await ads.sponsoredDisplay.createAdGroup(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_list_product_ads',{
     description:
       'List Sponsored Display product and display ads. This tool is read-only; creation is not yet enabled for SD product ads. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
-    })
-  },async input=>{
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd list product ads' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.listProductAds(
+    return await ads.sponsoredDisplay.listProductAds(
       input.profileId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_list_targets',{
     description:
       'List Sponsored Display targets. Use this to FIND existing targets; use ads_sd_create_audience_target to add a new audience target. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
-    })
-  },async input=>{
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd list targets' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.listTargets(
+    return await ads.sponsoredDisplay.listTargets(
       input.profileId
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_create_audience_target',{
     description:
@@ -1013,14 +1068,15 @@ export function registerAdsTools(
       bid:z.number().positive(),
       state:z.enum(['enabled','paused']).optional(),
       approved:z.literal(true)
-    })
-  },async input=>{
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sd create audience target' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.createAudienceTarget(
+    return await ads.sponsoredDisplay.createAudienceTarget(
       input.profileId,
       input
-    ));
-  });
+    );
+  }));
 
   server.registerTool('ads_sd_list_audience_taxonomy',{
     description:
@@ -1028,13 +1084,1322 @@ export function registerAdsTools(
     inputSchema:z.object({
       profileId:z.string().min(1),
       categoryPath:z.array(z.string().min(1)).max(20).optional()
-    })
-  },async input=>{
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd list audience taxonomy' }
+  },input=>guardToolHandler(async () => {
     const ads=runtime();
-    return toolResult(await ads.sponsoredDisplay.listAudienceTaxonomy(
+    return await ads.sponsoredDisplay.listAudienceTaxonomy(
       input.profileId,
       input.categoryPath??[]
-    ));
-  });
+    );
+  }));
+
+
+  const spId=z.union([z.string(),z.number()]);
+  const spIdList=z.array(spId).max(100);
+  const campaignIdFilterSchema=spIdList.optional();
+  const spExpressionSchema=z.object({
+    type:z.string().min(1),
+    value:z.string().min(1)
+  }).strict();
+  const spNegativeStateSchema=z.enum(['ENABLED','PAUSED','ARCHIVED']);
+  const spNegativeCreateStateSchema=z.enum(['ENABLED','PAUSED']);
+  const spNegativeMatchTypeSchema=z.enum(['NEGATIVE_EXACT','NEGATIVE_PHRASE']);
+
+  const budgetRuleDurationSchema=z.union([
+    z.object({
+      dateRangeTypeRuleDuration:z.object({
+        startDate:z.string().regex(/^\d{8}$/),
+        endDate:z.string().regex(/^\d{8}$/)
+      }).strict()
+    }).strict(),
+    z.object({
+      eventTypeRuleDuration:z.object({
+        eventId:z.string().min(1)
+      }).strict()
+    }).strict()
+  ]);
+  const budgetIncreaseBySchema=z.object({
+    type:z.enum(['PERCENT']),
+    value:z.number().positive()
+  }).strict();
+  const performanceConditionSchema=z.object({
+    metricName:z.string().min(1),
+    threshold:z.number(),
+    comparisonOperator:z.enum(['LESS_THAN_OR_EQUAL_TO','GREATER_THAN_OR_EQUAL_TO'])
+  }).strict();
+  const budgetRuleDetailsSchema=z.object({
+    name:z.string().min(1),
+    ruleType:z.enum(['SCHEDULE','PERFORMANCE']),
+    duration:budgetRuleDurationSchema,
+    recurrence:z.object({
+      type:z.enum(['DAILY'])
+    }).strict(),
+    budgetIncreaseBy:budgetIncreaseBySchema,
+    performanceMeasureCondition:performanceConditionSchema.optional()
+  }).strict();
+  const budgetRuleUpdateDetailsSchema=z.object({
+    name:z.string().min(1).optional(),
+    duration:budgetRuleDurationSchema.optional(),
+    recurrence:z.object({
+      type:z.enum(['DAILY'])
+    }).strict().optional(),
+    budgetIncreaseBy:budgetIncreaseBySchema.optional(),
+    performanceMeasureCondition:performanceConditionSchema.optional()
+  }).strict();
+
+
+  server.registerTool('ads_sp_list_negative_keywords',{
+    description:
+      'List Sponsored Products negative keywords — excluded search terms attached to ad groups — for one Ads profile. Use this to FIND negatives before updating or deleting them; use the create tool to add new ones. Requires profileId (your Ads account profile — find via ads_list_profiles); optional campaignIdFilter as a list of campaign IDs. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignIdFilter:campaignIdFilterSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.listNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_create_negative_keywords',{
+    description:
+      'Create ad-group Sponsored Products negative keywords that block search terms. Use this to ADD exclusions; use the list tool to FIND negatives. Requires profileId (your Ads account profile — find via ads_list_profiles), items with campaignId, adGroupId, keywordText, matchType (NEGATIVE_EXACT, NEGATIVE_PHRASE), approved true; state optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        campaignId:spId,
+        adGroupId:spId,
+        keywordText:z.string().min(1),
+        matchType:spNegativeMatchTypeSchema,
+        state:spNegativeCreateStateSchema.optional()
+      }).strict()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.createNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_negative_keywords',{
+    description:
+      'Update ad-group Sponsored Products negative keyword states to pause or re-enable them. Use this to CHANGE negatives found with the list tool. Requires profileId (your Ads account profile — find via ads_list_profiles), items with keywordId and state, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        keywordId:spId,
+        state:spNegativeStateSchema
+      }).strict()).min(1).max(100),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.updateNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_negative_keywords',{
+    description:
+      'Delete ad-group Sponsored Products negative keywords permanently by ID. Use this to REMOVE exclusions found with the list tool; update pauses instead. Requires profileId (your Ads account profile — find via ads_list_profiles), ids as a list, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ids:spIdList.min(1),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.deleteNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  server.registerTool('ads_sp_list_campaign_negative_keywords',{
+    description:
+      'List Sponsored Products campaign negative keywords — exclusions that apply to a whole campaign — for one Ads profile. Use this to FIND campaign-level negatives before updating or deleting them; use the create tool to add new ones. Requires profileId (your Ads account profile — find via ads_list_profiles); optional campaignIdFilter as a list of campaign IDs. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignIdFilter:campaignIdFilterSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list campaign negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.listCampaignNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_create_campaign_negative_keywords',{
+    description:
+      'Create campaign-level Sponsored Products negative keywords that block search terms. Use this to ADD exclusions; use the list tool to FIND negatives. Requires profileId (your Ads account profile — find via ads_list_profiles), items with campaignId, keywordText, matchType (NEGATIVE_EXACT, NEGATIVE_PHRASE), approved true; state optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        campaignId:spId,
+        keywordText:z.string().min(1),
+        matchType:spNegativeMatchTypeSchema,
+        state:spNegativeCreateStateSchema.optional()
+      }).strict()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create campaign negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.createCampaignNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_campaign_negative_keywords',{
+    description:
+      'Update campaign-level Sponsored Products negative keyword states to pause or re-enable them. Use this to CHANGE negatives found with the list tool. Requires profileId (your Ads account profile — find via ads_list_profiles), items with keywordId and state, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        keywordId:spId,
+        state:spNegativeStateSchema
+      }).strict()).min(1).max(100),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update campaign negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.updateCampaignNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_campaign_negative_keywords',{
+    description:
+      'Delete campaign-level Sponsored Products negative keywords permanently by ID. Use this to REMOVE exclusions found with the list tool; update pauses instead. Requires profileId (your Ads account profile — find via ads_list_profiles), ids as a list, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ids:spIdList.min(1),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete campaign negative keywords' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.deleteCampaignNegativeKeywords(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  server.registerTool('ads_sp_list_negative_targets',{
+    description:
+      'List Sponsored Products negative targets — excluded product expressions attached to ad groups — for one Ads profile. Use this to FIND negative targets before updating or deleting them; use the create tool to add new ones. Requires profileId (your Ads account profile — find via ads_list_profiles); optional campaignIdFilter as a list of campaign IDs. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignIdFilter:campaignIdFilterSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.listNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_create_negative_targets',{
+    description:
+      'Create ad-group Sponsored Products negative targets that exclude matching products. Use this to ADD exclusions; use the list tool to FIND targets. Requires profileId (your Ads account profile — find via ads_list_profiles), items with campaignId, adGroupId, expression type/value pairs, approved true; state optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        campaignId:spId,
+        adGroupId:spId,
+        expression:z.array(spExpressionSchema).min(1).max(10),
+        state:spNegativeCreateStateSchema.optional()
+      }).strict()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.createNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_negative_targets',{
+    description:
+      'Update ad-group Sponsored Products negative target states to pause or re-enable them. Use this to CHANGE targets found with the list tool. Requires profileId (your Ads account profile — find via ads_list_profiles), items with targetId and state, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        targetId:spId,
+        state:spNegativeStateSchema
+      }).strict()).min(1).max(100),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.updateNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_negative_targets',{
+    description:
+      'Delete ad-group Sponsored Products negative targets permanently by ID. Use this to REMOVE exclusions found with the list tool; update pauses instead. Requires profileId (your Ads account profile — find via ads_list_profiles), ids as a list, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ids:spIdList.min(1),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.deleteNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  server.registerTool('ads_sp_list_campaign_negative_targets',{
+    description:
+      'List Sponsored Products campaign negative targets — exclusions that apply to a whole campaign — for one Ads profile. Use this to FIND campaign-level negative targets before updating or deleting them; use the create tool to add new ones. Requires profileId (your Ads account profile — find via ads_list_profiles); optional campaignIdFilter as a list of campaign IDs. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignIdFilter:campaignIdFilterSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list campaign negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.listCampaignNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_create_campaign_negative_targets',{
+    description:
+      'Create campaign-level Sponsored Products negative targets that exclude matching products. Use this to ADD exclusions; use the list tool to FIND targets. Requires profileId (your Ads account profile — find via ads_list_profiles), items with campaignId, expression type/value pairs, approved true; state optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        campaignId:spId,
+        expression:z.array(spExpressionSchema).min(1).max(10),
+        state:spNegativeCreateStateSchema.optional()
+      }).strict()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create campaign negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.createCampaignNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_campaign_negative_targets',{
+    description:
+      'Update campaign-level Sponsored Products negative target states to pause or re-enable them. Use this to CHANGE targets found with the list tool. Requires profileId (your Ads account profile — find via ads_list_profiles), items with targetId and state, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      items:z.array(z.object({
+        targetId:spId,
+        state:spNegativeStateSchema
+      }).strict()).min(1).max(100),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update campaign negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.updateCampaignNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_campaign_negative_targets',{
+    description:
+      'Delete campaign-level Sponsored Products negative targets permanently by ID. Use this to REMOVE exclusions found with the list tool; update pauses instead. Requires profileId (your Ads account profile — find via ads_list_profiles), ids as a list, approved true; campaignIdFilter optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ids:spIdList.min(1),
+      campaignIdFilter:campaignIdFilterSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete campaign negative targets' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spNegatives.deleteCampaignNegativeTargets(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  server.registerTool('ads_sp_keyword_recommendations',{
+    description:
+      'Get Amazon-suggested keywords for a Sponsored Products ad group or ASINs. Use this for keyword IDEAS before creating targets with ads_sp_create_keyword; use bid recommendations for bid guidance. Requires profileId (your Ads account profile — find via ads_list_profiles); optional recommendationType, asins, sortDimension, maxRecommendations, locale. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      recommendationType:z.enum(['KEYWORDS_FOR_ASINS']).optional(),
+      asins:z.array(z.string().min(1)).max(100).optional(),
+      sortDimension:z.enum(['CLICKS']).optional(),
+      maxRecommendations:z.number().int().positive().max(1000).optional(),
+      locale:z.string().min(1).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp keyword recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spGuidance.keywordRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_bid_recommendations',{
+    description:
+      'Get Amazon theme-based bid recommendations for Sponsored Products targeting expressions. Use this for BID guidance on themes or keywords; use budget recommendations for campaign budgets. Requires profileId (your Ads account profile — find via ads_list_profiles); optional recommendationType, targetingExpressions as type/value pairs, campaignId, adGroupId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      recommendationType:z.enum(['BIDS_FOR_EXISTING_AD_GROUP']).optional(),
+      targetingExpressions:z.array(spExpressionSchema).max(100).optional(),
+      campaignId:spId.optional(),
+      adGroupId:spId.optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp bid recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spGuidance.bidRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_product_recommendations',{
+    description:
+      'Get Amazon-recommended products to target for Sponsored Products product targeting. Use this to FIND ASINs worth targeting before creating targets; use category recommendations for category-level ideas. Requires profileId (your Ads account profile — find via ads_list_profiles) and adAsins as a list of ASINs; locale, count, cursor optional. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adAsins:z.array(z.string().min(1)).min(1).max(100),
+      locale:z.string().min(1).optional(),
+      count:z.number().int().positive().max(1000).optional(),
+      cursor:z.string().min(1).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp product recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spGuidance.productRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_category_recommendations',{
+    description:
+      'Get Amazon-recommended product categories to target for Sponsored Products. Use this for CATEGORY targeting ideas based on your ASINs; use product recommendations for ASIN-level ideas. Requires profileId (your Ads account profile — find via ads_list_profiles) and asins as a list of ASINs; includeAncestor optional. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      asins:z.array(z.string().min(1)).min(1).max(100),
+      includeAncestor:z.boolean().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp category recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spGuidance.categoryRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_budget_recommendations',{
+    description:
+      'Get Amazon budget recommendations and missed-opportunity alerts for Sponsored Products campaigns. Use this to FIND underfunded campaigns; use the create budget rule tool to automate increases. Requires profileId (your Ads account profile — find via ads_list_profiles) and campaignIds as a list. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignIds:spIdList.min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp budget recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spGuidance.budgetRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  server.registerTool('ads_sp_create_budget_rule',{
+    description:
+      'Create Sponsored Products budget rule that auto-raises campaign budgets on schedule or performance. Use this to ADD automated budget changes; use associate to attach it. Requires profileId (your Ads account profile — find via ads_list_profiles), rules with name, ruleType, YYYYMMDD dates, recurrence, budgetIncreaseBy, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      rules:z.array(budgetRuleDetailsSchema).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spBudgetRules.createBudgetRules(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_budget_rule',{
+    description:
+      'Update a Sponsored Products budget rule\'s state or details. Use this to CHANGE or pause a rule found with the list tool. Requires profileId (your Ads account profile — find via ads_list_profiles), ruleId, approved true, and one of ruleState (ACTIVE, PAUSED) or ruleDetails. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ruleId:spId,
+      ruleState:z.enum(['ACTIVE','PAUSED']).optional(),
+      ruleDetails:budgetRuleUpdateDetailsSchema.optional(),
+      approved:z.literal(true)
+    }).refine(
+      value =>
+        value.ruleState!==undefined ||
+        value.ruleDetails!==undefined,
+      {message:'At least one budget-rule field must be changed'}
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spBudgetRules.updateBudgetRules(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_list_budget_rules',{
+    description:
+      'List Sponsored Products budget rules for one Ads profile. Use this to FIND rules before updating, associating, or disassociating them; use the campaign-scoped tool for one campaign\'s rules. Requires profileId (your Ads account profile — find via ads_list_profiles); pageSize optional. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      pageSize:z.number().int().min(1).max(100).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list budget rules' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spBudgetRules.listBudgetRules(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_budget_rules_for_campaign',{
+    description:
+      'List the Sponsored Products budget rules attached to one campaign. Use this to SEE which rules affect a campaign; use the list tool for all rules on the profile. Requires profileId (your Ads account profile — find via ads_list_profiles) and campaignId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp budget rules for campaign' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spBudgetRules.budgetRulesForCampaign(
+      input.profileId,
+      input.campaignId
+    );
+  }));
+
+  server.registerTool('ads_sp_associate_budget_rule',{
+    description:
+      'Attach Sponsored Products budget rules to a campaign so a rule can raise its budget. Use this AFTER creating a rule; use disassociate to detach it. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, budgetRuleIds as a list, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId,
+      budgetRuleIds:spIdList.min(1),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp associate budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spBudgetRules.associateBudgetRules(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_disassociate_budget_rule',{
+    description:
+      'Detach a Sponsored Products budget rule from a campaign so it stops changing its budget. Use this to STOP a rule on one campaign; update pauses it everywhere. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, budgetRuleId, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId,
+      budgetRuleId:spId,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp disassociate budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.spBudgetRules.disassociateBudgetRule(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  server.registerTool('ads_sd_update_budget_rule',{
+    description:
+      'Update a Sponsored Display budget rule\'s state or details. Use this to CHANGE or pause an SD rule; find ruleId in the Ads console. Requires profileId (your Ads account profile — find via ads_list_profiles), ruleId, approved true, and one of ruleState (ACTIVE, PAUSED) or ruleDetails. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      ruleId:spId,
+      ruleState:z.enum(['ACTIVE','PAUSED']).optional(),
+      ruleDetails:budgetRuleUpdateDetailsSchema.optional(),
+      approved:z.literal(true)
+    }).refine(
+      value =>
+        value.ruleState!==undefined ||
+        value.ruleDetails!==undefined,
+      {message:'At least one budget-rule field must be changed'}
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd update budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredDisplay.updateBudgetRule(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- SP v3 campaign / ad-group / product-ad writes ----
+  // These are the v3 (unversioned /sp/) write endpoints. ads_sp_update_campaign,
+  // ads_sp_update_ad_group map to the legacy v2 PUT endpoints; use the v3 tools
+  // below to CREATE or ARCHIVE (delete) v3 entities.
+  server.registerTool('ads_sp_create_campaign',{
+    description:
+      'Create one Sponsored Products campaign via the v3 API. Use this to ADD a campaign; use ads_sp_update_campaign (legacy v2) to change name, state, or dailyBudget of an existing one. Requires profileId (find via ads_list_profiles), name, targetingType (MANUAL, AUTO), approved true; state, dailyBudget, startDate, endDate, portfolioId optional. Mutating: changes Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      name:z.string().min(1),
+      targetingType:z.enum(['MANUAL','AUTO']),
+      state:z.enum(['ENABLED','PAUSED']).optional(),
+      dailyBudget:z.number().positive().optional(),
+      startDate:z.string().regex(/^\d{8}$/).optional(),
+      endDate:z.string().regex(/^\d{8}$/).optional(),
+      portfolioId:spId.optional(),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create campaign' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.createCampaignV3(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_campaign',{
+    description:
+      'Archive (delete) a Sponsored Products campaign via the v3 API. Use this to ARCHIVE a campaign; Amazon treats delete as ARCHIVED. Find the campaignId first with ads_sp_list_campaigns. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete campaign' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.deleteCampaignV3(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_create_ad_group',{
+    description:
+      'Create one Sponsored Products ad group via the v3 API. Use this to ADD an ad group; use ads_sp_update_ad_group (legacy v2) to change name, state, or defaultBid of an existing one. Requires profileId (find via ads_list_profiles), campaignId, name, approved true; state and defaultBid optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId,
+      name:z.string().min(1),
+      state:z.enum(['ENABLED','PAUSED']).optional(),
+      defaultBid:z.number().positive().optional(),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create ad group' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.createAdGroupV3(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_ad_group',{
+    description:
+      'Archive (delete) a Sponsored Products ad group via the v3 API. Use this to ARCHIVE an ad group; Amazon treats delete as ARCHIVED. Find the adGroupId first with ads_sp_list_ad_groups. Requires profileId (your Ads account profile — find via ads_list_profiles), adGroupId, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adGroupId:spId,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete ad group' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.deleteAdGroupV3(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_create_product_ad',{
+    description:
+      'Create one Sponsored Products product ad via the v3 API. Use this to ADVERTISE an ASIN in an ad group; use ads_sp_update_product_ad to change the ad state afterwards. Requires profileId (find via ads_list_profiles), campaignId, adGroupId, asin, approved true; sku and state optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId,
+      adGroupId:spId,
+      asin:z.string().min(1),
+      sku:z.string().min(1).optional(),
+      state:z.enum(['ENABLED','PAUSED']).optional(),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create product ad' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.createProductAdV3(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_product_ad',{
+    description:
+      'Update a Sponsored Products product ad\'s state via the v3 API. Find the adId first with ads_sp_list_product_ads. Requires profileId (your Ads account profile — find via ads_list_profiles), adId, approved true, and at least one changed field (state ENABLED, PAUSED, ARCHIVED). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adId:spId,
+      campaignId:spId.optional(),
+      adGroupId:spId.optional(),
+      state:z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      approved:z.literal(true)
+    }).refine(
+      value =>
+        value.campaignId!==undefined ||
+        value.adGroupId!==undefined ||
+        value.state!==undefined,
+      {message:'At least one product-ad field must be changed'}
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update product ad' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.updateProductAdV3(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_product_ad',{
+    description:
+      'Archive (delete) a Sponsored Products product ad via the v3 API. Use this to ARCHIVE a product ad; Amazon treats delete as ARCHIVED. Find the adId first with ads_sp_list_product_ads. Requires profileId (your Ads account profile — find via ads_list_profiles), adId, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adId:spId,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete product ad' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredProductsWrites.deleteProductAdV3(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- Portfolios v3 (application/vnd.spPortfolio.v3+json) ----
+  const portfolioIdList=z.array(spId).max(100);
+  const portfolioState=z.enum(['enabled','paused','archived']);
+  const portfolioBudgetSchema=z.object({
+    budget:z.number().positive(),
+    policy:z.enum(['dateRange','monthlyRecurring']),
+    startDate:z.string().optional(),
+    endDate:z.string().optional()
+  }).strict();
+
+  server.registerTool('ads_list_portfolios',{
+    description:
+      'List Amazon Ads portfolios via the v3 Portfolios API — budget and state groupings for campaigns. Use this to FIND portfolios before assigning them to campaigns. Requires profileId (your Ads account profile — find via ads_list_profiles); optional portfolioIdFilter, nameFilter, stateFilter, nextToken. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      portfolioIdFilter:portfolioIdList.optional(),
+      nameFilter:z.string().min(1).optional(),
+      stateFilter:portfolioState.optional(),
+      nextToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list portfolios' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new PortfoliosService(ads.client).listPortfolios(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_create_portfolios',{
+    description:
+      'Create one or more Amazon Ads portfolios via the v3 Portfolios API. Requires profileId (your Ads account profile — find via ads_list_profiles), portfolios (each with name, state enabled|paused|archived, optional budget), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      portfolios:z.array(z.object({
+        name:z.string().min(1),
+        state:portfolioState,
+        budget:portfolioBudgetSchema.optional()
+      }).strict()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads create portfolios' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new PortfoliosService(ads.client).createPortfolios(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_update_portfolios',{
+    description:
+      'Update Amazon Ads portfolios\' name, state, or budget via the v3 Portfolios API. Find portfolioIds first with ads_list_portfolios. Requires profileId (your Ads account profile — find via ads_list_profiles), portfolios (each with portfolioId plus at least one changed field), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      portfolios:z.array(z.object({
+        portfolioId:spId,
+        name:z.string().min(1).optional(),
+        state:portfolioState.optional(),
+        budget:portfolioBudgetSchema.optional()
+      }).strict()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads update portfolios' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new PortfoliosService(ads.client).updatePortfolios(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_portfolio_budget_usage',{
+    description:
+      'Read Amazon Ads portfolio budget usage via the v3 Portfolios API — how much budget each portfolio has spent. Use this to CHECK portfolio spend before raising budgets. Requires profileId (your Ads account profile — find via ads_list_profiles); optional portfolioIdFilter and nextToken. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      portfolioIdFilter:portfolioIdList.optional(),
+      nextToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads portfolio budget usage' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new PortfoliosService(ads.client).portfolioBudgetUsage(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- Amazon Marketing Stream ----
+  server.registerTool('ads_create_stream_subscription',{
+    description:
+      'Create an Amazon Marketing Stream subscription that pushes advertising events (hours/seconds datasets) to your SQS or Firehose destination. Requires profileId (your Ads account profile — find via ads_list_profiles), dataSetId, destinationArn (SQS or Firehose ARN), approved true; notes and clientRequestToken optional. Mutating: starts live event delivery. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      dataSetId:z.string().min(1),
+      destinationArn:z.string().min(1),
+      notes:z.string().max(1024).optional(),
+      clientRequestToken:z.string().min(1).optional(),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads create stream subscription' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new MarketingStreamService(ads.client).createSubscription(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_list_stream_subscriptions',{
+    description:
+      'List all Amazon Marketing Stream subscriptions for one Ads profile. Use this to FIND a subscriptionId before getting or updating it. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list stream subscriptions' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new MarketingStreamService(ads.client).listSubscriptions(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_get_stream_subscription',{
+    description:
+      'Fetch exactly one Amazon Marketing Stream subscription by its subscriptionId. Use the list tool to FIND subscriptions; use this only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and subscriptionId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      subscriptionId:z.union([z.string(),z.number()])
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads get stream subscription' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new MarketingStreamService(ads.client).getSubscription(
+      input.profileId,
+      input.subscriptionId
+    );
+  }));
+
+  server.registerTool('ads_update_stream_subscription',{
+    description:
+      'Update an Amazon Marketing Stream subscription\'s notes or status. To REMOVE a subscription, set status to ARCHIVED — there is no delete endpoint. Requires profileId (find via ads_list_profiles), subscriptionId, approved true, and at least one of notes or status (ACTIVE, ARCHIVED). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      subscriptionId:z.union([z.string(),z.number()]),
+      notes:z.string().max(1024).optional(),
+      status:z.enum(['ACTIVE','ARCHIVED']).optional(),
+      approved:z.literal(true)
+    }).refine(
+      value =>
+        value.notes!==undefined ||
+        value.status!==undefined,
+      {message:'At least one subscription field must be changed'}
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads update stream subscription' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new MarketingStreamService(ads.client).updateSubscription(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- Recommendations ----
+  server.registerTool('ads_sp_campaign_recommendations',{
+    description:
+      'Get Sponsored Products campaign recommendations — Amazon\'s suggested improvements for your campaigns. Use this READ path for a quick look; use ads_sp_fetch_campaign_recommendations to filter by campaign or ad group. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp campaign recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new RecommendationsService(ads.client).spCampaignRecommendations(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_sp_fetch_campaign_recommendations',{
+    description:
+      'Fetch Sponsored Products campaign recommendations with filters. Use this when you only want recommendations for specific campaigns or ad groups; use ads_sp_campaign_recommendations for the unfiltered read. Requires profileId (your Ads account profile — find via ads_list_profiles); campaignIds, adGroupIds, pageSize, nextToken optional. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignIds:spIdList.optional(),
+      adGroupIds:spIdList.optional(),
+      pageSize:z.number().int().min(1).max(100).optional(),
+      nextToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp fetch campaign recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new RecommendationsService(ads.client).spFetchCampaignRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_list_recommendations',{
+    description:
+      'List tactical recommendations (beta) — Amazon\'s cross-entity improvement suggestions. Use this to REVIEW suggestions; use ads_apply_recommendations only when the user has explicitly agreed to apply them. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new RecommendationsService(ads.client).listRecommendations(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_apply_recommendations',{
+    description:
+      'Apply Amazon\'s tactical recommendations — this CHANGES live campaigns. CAUTION: apply only recommendations the user has explicitly reviewed; prefer one at a time. Requires profileId (find via ads_list_profiles), recommendations (each with recommendationId), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      recommendations:z.array(z.object({
+        recommendationId:z.union([z.string(),z.number()])
+      }).passthrough()).min(1).max(50),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads apply recommendations' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new RecommendationsService(ads.client).applyRecommendations(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_update_recommendation',{
+    description:
+      'Update (accept/dismiss or edit) one tactical recommendation by its ID. Use this to mark a recommendation handled without applying it. Requires profileId (your Ads account profile — find via ads_list_profiles), recommendationId, an update object (e.g. status), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      recommendationId:z.union([z.string(),z.number()]),
+      update:z.record(z.any()),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads update recommendation' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new RecommendationsService(ads.client).updateRecommendation(
+      input.profileId,
+      {
+        recommendationId:input.recommendationId,
+        payload:input.update,
+        approved:input.approved
+      }
+    );
+  }));
+
+
+  // ---- Brand Stores ----
+  server.registerTool('ads_list_stores',{
+    description:
+      'List the advertiser\'s Amazon brand Stores via the v2 Stores API — store names and their brandEntityIds. Use this to FIND a brandEntityId before calling ads_store_insights. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list stores' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new BrandStoresService(ads.client).listStores(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_store_insights',{
+    description:
+      'Read insight metrics for one Amazon brand Store — traffic and performance broken down by dimension over a date range. Find the brandEntityId first with ads_list_stores. Requires profileId (your Ads account profile — find via ads_list_profiles), brandEntityId, startDate, endDate (YYYYMMDD); dimension and metrics optional. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      brandEntityId:z.string().min(1),
+      startDate:z.string().regex(/^\d{8}$/),
+      endDate:z.string().regex(/^\d{8}$/),
+      dimension:z.string().min(1).optional(),
+      metrics:z.array(z.string().min(1)).max(20).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads store insights' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new BrandStoresService(ads.client).storeInsights(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- Billing / invoices ----
+  server.registerTool('ads_list_invoice_summaries',{
+    description:
+      'List Amazon Ads invoice summary documents for one Ads profile — billing invoices with totals and statuses. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list invoice summaries' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new BillingService(ads.client).listInvoiceSummaries(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_billing_statuses',{
+    description:
+      'Read billing account statuses for one Ads profile — payment health and billing state. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads billing statuses' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new BillingService(ads.client).billingStatuses(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_billing_notifications',{
+    description:
+      'Read billing notifications for one Ads profile — invoice and payment alerts from Amazon. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads billing notifications' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new BillingService(ads.client).billingNotifications(
+      input.profileId
+    );
+  }));
+
+
+  // ---- SP campaign optimization rules (application/vnd.optimizationrules.v1+json) ----
+  const optimizationRuleSchema=z.object({
+    campaignOptimizationId:spId.optional(),
+    ruleName:z.string().min(1).optional(),
+    ruleType:z.string().min(1).optional(),
+    ruleState:z.string().min(1).optional()
+  }).passthrough();
+
+  server.registerTool('ads_sp_create_optimization_rule',{
+    description:
+      'Create a Sponsored Products campaign optimization rule — automated bid/budget actions. Requires profileId (your Ads account profile — find via ads_list_profiles), a rule object (ruleName, ruleType, ruleState, conditions and actions), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      rule:optimizationRuleSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sp create optimization rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).createOptimizationRule(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_update_optimization_rule',{
+    description:
+      'Update a Sponsored Products campaign optimization rule. Find the campaignOptimizationId first with ads_sp_optimization_rule_state. Requires profileId (your Ads account profile — find via ads_list_profiles), a rule object including campaignOptimizationId, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      rule:optimizationRuleSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp update optimization rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).updateOptimizationRule(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_get_optimization_rule',{
+    description:
+      'Fetch exactly one Sponsored Products campaign optimization rule by its campaignOptimizationId. Requires profileId (your Ads account profile — find via ads_list_profiles) and campaignOptimizationId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignOptimizationId:spId
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp get optimization rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).getOptimizationRule(
+      input.profileId,
+      input.campaignOptimizationId
+    );
+  }));
+
+  server.registerTool('ads_sp_delete_optimization_rule',{
+    description:
+      'Delete a Sponsored Products campaign optimization rule. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignOptimizationId, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignOptimizationId:spId,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp delete optimization rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).deleteOptimizationRule(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sp_optimization_rule_eligibility',{
+    description:
+      'Check which Sponsored Products campaign optimization rule types are eligible for an account. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp optimization rule eligibility' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).optimizationRuleEligibility(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_sp_optimization_rule_state',{
+    description:
+      'Read states of Sponsored Products campaign optimization rules — which rules exist and whether they are active. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp optimization rule state' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).optimizationRuleState(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_sp_associate_optimization_rules',{
+    description:
+      'Associate campaign optimization rules with a Sponsored Products campaign. Find rule IDs with ads_sp_optimization_rule_state first. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, campaignOptimizationIds, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      campaignId:spId,
+      campaignOptimizationIds:z.array(spId).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp associate optimization rules' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredProductsOptimizationRulesService(ads.client).associateOptimizationRules(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- SD creatives ----
+  const sdCreativeSchema=z.object({
+    assetId:z.string().min(1),
+    assetVersion:z.string().min(1),
+    adGroupId:spId.optional(),
+    creativeType:z.string().min(1).optional(),
+    state:z.enum(['enabled','paused']).optional()
+  }).passthrough();
+
+  server.registerTool('ads_sd_list_creatives',{
+    description:
+      'List Sponsored Display creatives — ad creatives built from Creative Asset Library assets. Use this to FIND creatives before updating them. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd list creatives' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredDisplay.listCreatives(
+      input.profileId
+    );
+  }));
+
+  server.registerTool('ads_sd_create_creatives',{
+    description:
+      'Create Sponsored Display creatives from Creative Asset Library assets — each creative references an assetId and assetVersion. Requires profileId (your Ads account profile — find via ads_list_profiles), creatives (each with assetId, assetVersion; optional adGroupId, creativeType, state), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      creatives:z.array(sdCreativeSchema).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sd create creatives' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredDisplay.createCreatives(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sd_update_creatives',{
+    description:
+      'Update Sponsored Display creatives\' state or asset references. Find creativeIds first with ads_sd_list_creatives. Requires profileId (your Ads account profile — find via ads_list_profiles), creatives (each with creativeId plus changed fields), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      creatives:z.array(z.object({
+        creativeId:spId
+      }).passthrough()).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sd update creatives' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await ads.sponsoredDisplay.updateCreatives(
+      input.profileId,
+      input
+    );
+  }));
+
+
+  // ---- SB budget rules ----
+  server.registerTool('ads_sb_create_budget_rule',{
+    description:
+      'Create Sponsored Brands budget rules — automated budget adjustments for SB campaigns. Requires profileId (your Ads account profile — find via ads_list_profiles), budgetRulesDetails (name, ruleType SCHEDULE|PERFORMANCE, duration, recurrence, budgetIncreaseBy), approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      budgetRulesDetails:z.array(budgetRuleDetailsSchema).min(1).max(100),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads sb create budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredBrandsBudgetRulesService(ads.client).createBudgetRules(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sb_list_budget_rules',{
+    description:
+      'List Sponsored Brands budget rules for one Ads profile. Use this to FIND rules before reading or deleting them. Requires profileId (your Ads account profile — find via ads_list_profiles); pageSize optional. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      pageSize:z.number().int().min(1).max(100).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb list budget rules' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredBrandsBudgetRulesService(ads.client).listBudgetRules(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_sb_get_budget_rule',{
+    description:
+      'Fetch exactly one Sponsored Brands budget rule by its budgetRuleId. Use the list tool to FIND rules; use this only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and budgetRuleId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      budgetRuleId:spId
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sb get budget rule' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new SponsoredBrandsBudgetRulesService(ads.client).getBudgetRule(
+      input.profileId,
+      input.budgetRuleId
+    );
+  }));
 
 }

@@ -22,12 +22,16 @@ export interface PendingOAuth {
   params:AuthorizationParams;
   createdAt:number;
   sellerId?:string;
+  action?:'add_account';
+  familyId?:string;
+  label?:string;
 }
 export interface OAuthCodeRecord {
   client:OAuthClientInformationFull;
   params:AuthorizationParams;
   amazon:AmazonOAuthTokens;
   createdAt:number;
+  familyId?:string;
 }
 export interface OAuthAccessRecord {
   clientId:string;
@@ -35,12 +39,14 @@ export interface OAuthAccessRecord {
   expiresAt:number;
   refreshToken:string;
   amazon:AmazonOAuthTokens;
+  familyId:string;
 }
 export interface OAuthRefreshRecord {
   clientId:string;
   scopes:string[];
   expiresAt:number;
   amazon:AmazonOAuthTokens;
+  familyId:string;
 }
 interface Snapshot {
   clients:Record<string,OAuthClientInformationFull>;
@@ -56,7 +62,8 @@ export interface AmazonOAuthStore extends OAuthRegisteredClientsStore {
   ):Promise<OAuthClientInformationFull>;
   createPending(
     client:OAuthClientInformationFull,
-    params:AuthorizationParams
+    params:AuthorizationParams,
+    extra?:{action?:'add_account';familyId?:string;label?:string}
   ):Promise<PendingOAuth>;
   getPending(
     id:string
@@ -74,6 +81,7 @@ export interface AmazonOAuthStore extends OAuthRegisteredClientsStore {
     clientId:string;
     scopes:string[];
     amazon:AmazonOAuthTokens;
+    familyId?:string;
   }):Promise<{accessToken:string;refreshToken:string;expiresIn:number}>;
   getAccess(
     token:string
@@ -126,9 +134,18 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
     return client;
   }
 
-  async createPending(client:OAuthClientInformationFull,params:AuthorizationParams):Promise<PendingOAuth> {
+  async createPending(
+    client:OAuthClientInformationFull,
+    params:AuthorizationParams,
+    extra?:{action?:'add_account';familyId?:string;label?:string}
+  ):Promise<PendingOAuth> {
     this.prune();
-    const pending:PendingOAuth={id:randomUUID(),client,params,createdAt:Date.now()};
+    const pending:PendingOAuth={
+      id:randomUUID(),client,params,createdAt:Date.now(),
+      ...(extra?.action?{action:extra.action}:{}),
+      ...(extra?.familyId?{familyId:extra.familyId}:{}),
+      ...(extra?.label?{label:extra.label}:{})
+    };
     this.state.pending[pending.id]=pending;
     await this.flush();
     return pending;
@@ -164,15 +181,16 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
     return r;
   }
 
-  async issue(input:{clientId:string;scopes:string[];amazon:AmazonOAuthTokens}){
+  async issue(input:{clientId:string;scopes:string[];amazon:AmazonOAuthTokens;familyId?:string}){
     const accessToken=randomBytes(32).toString('base64url');
     const refreshToken=randomBytes(32).toString('base64url');
     const now=Date.now();
+    const familyId=input.familyId??randomUUID();
     this.state.access[accessToken]={
-      clientId:input.clientId,scopes:input.scopes,expiresAt:now+ACCESS_TTL,refreshToken,amazon:input.amazon
+      clientId:input.clientId,scopes:input.scopes,expiresAt:now+ACCESS_TTL,refreshToken,amazon:input.amazon,familyId
     };
     this.state.refresh[refreshToken]={
-      clientId:input.clientId,scopes:input.scopes,expiresAt:now+REFRESH_TTL,amazon:input.amazon
+      clientId:input.clientId,scopes:input.scopes,expiresAt:now+REFRESH_TTL,amazon:input.amazon,familyId
     };
     await this.flush();
     return {accessToken,refreshToken,expiresIn:Math.floor(ACCESS_TTL/1000)};

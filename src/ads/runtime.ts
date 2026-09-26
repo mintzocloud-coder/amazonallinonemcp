@@ -5,6 +5,9 @@ import { requireAdsSession, type AdsSession } from './context.js';
 import { AdsTokenManager } from './token-manager.js';
 import { SponsoredProductsReadService } from './sp-read.js';
 import { SponsoredProductsWriteService } from './sp-write.js';
+import { SponsoredProductsNegativesService } from './sp-negatives.js';
+import { SponsoredProductsGuidanceService } from './sp-guidance.js';
+import { SponsoredProductsBudgetRulesService } from './sp-budget-rules.js';
 import { AdsOfficialMcpClient } from './official-mcp.js';
 import { SponsoredBrandsUnifiedService } from './sb-unified.js';
 import { SponsoredDisplayV3Service } from './sd-v3.js';
@@ -69,6 +72,9 @@ export function createAdsRuntimeForSession(
     client,
     sponsoredProducts: new SponsoredProductsReadService(client),
     sponsoredProductsWrites: new SponsoredProductsWriteService(client),
+    spNegatives: new SponsoredProductsNegativesService(client),
+    spGuidance: new SponsoredProductsGuidanceService(client),
+    spBudgetRules: new SponsoredProductsBudgetRulesService(client),
     sponsoredBrands: new SponsoredBrandsUnifiedService(client),
     sponsoredDisplay: new SponsoredDisplayV3Service(client),
     officialMcp: new AdsOfficialMcpClient(

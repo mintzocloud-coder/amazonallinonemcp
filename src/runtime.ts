@@ -8,6 +8,7 @@ import { FileJobStore } from './jobs/job-store.js';
 import { AmazonAsyncJobsService } from './jobs/amazon-async-service.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
+import { TransfersService } from './domains/transfers.js';
 import { ListingsService } from './domains/listings.js';
 import { ListingsFeedService } from './domains/feeds.js';
 import { SellersService } from './domains/sellers.js';
@@ -34,6 +35,7 @@ import { FbaInboundEligibilityService } from './domains/fba-inbound-eligibility.
 import { MessagingService } from './domains/messaging.js';
 import { MessagingAttachmentService } from './domains/messaging-attachments.js';
 import { FulfillmentOutboundService } from './domains/fulfillment-outbound.js';
+import { PromotionsService } from './domains/promotions.js';
 import { AplusService } from './domains/aplus.js';
 import { Invoices2026Service } from './domains/invoices-2026.js';
 import { SolicitationsService } from './domains/solicitations.js';
@@ -144,6 +146,7 @@ export function createRuntimeForSession(
     session,
     orders: new OrdersV2026(client),
     finances: new FinancesV2024(client),
+    transfers: new TransfersService(client),
     listings: new ListingsService(client, sellerId),
     feeds,
     sellers: new SellersService(client),
@@ -174,6 +177,7 @@ export function createRuntimeForSession(
     messaging,
     messagingAttachments: new MessagingAttachmentService(messaging, uploads),
     fulfillmentOutbound: new FulfillmentOutboundService(client),
+    promotions: new PromotionsService(client),
     aplus: new AplusService(client),
     invoices: new Invoices2026Service(client),
     solicitations: new SolicitationsService(client),

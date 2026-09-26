@@ -42,6 +42,24 @@ const DELETE:OperationDescriptor={
   defaultBurst:5
 };
 
+const GET_BY_ID:OperationDescriptor={
+  id:'notifications.getSubscriptionById',
+  method:'GET',
+  path:'/notifications/v1/subscriptions/{notificationType}/{subscriptionId}',
+  risk:'read',
+  defaultRatePerSecond:1,
+  defaultBurst:5
+};
+
+const TEST:OperationDescriptor={
+  id:'notifications.testNotification',
+  method:'POST',
+  path:'/notifications/v1/subscriptions/{notificationType}/testNotification',
+  risk:'reversible-write',
+  defaultRatePerSecond:1,
+  defaultBurst:5
+};
+
 interface Subscription {
   subscriptionId?:string;
   payloadVersion?:string;
@@ -275,6 +293,56 @@ export class NotificationSubscriptionsService {
       {
         query:{payloadVersion}
       }
+    );
+  }
+
+  getById(
+    marketplaceId:string,
+    notificationType:string,
+    subscriptionId:string
+  ) {
+    return this.client.request<SubscriptionResponse>(
+      {
+        ...GET_BY_ID,
+        path:GET_BY_ID.path
+          .replace(
+            '{notificationType}',
+            encodeURIComponent(
+              notificationType
+            )
+          )
+          .replace(
+            '{subscriptionId}',
+            encodeURIComponent(
+              subscriptionId
+            )
+          )
+      },
+      marketplaceId
+    );
+  }
+
+  async test(
+    marketplaceId:string,
+    notificationType:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'reversible-write',
+      approved
+    });
+
+    return this.client.request(
+      {
+        ...TEST,
+        path:TEST.path.replace(
+          '{notificationType}',
+          encodeURIComponent(
+            notificationType
+          )
+        )
+      },
+      marketplaceId
     );
   }
 

@@ -80,6 +80,31 @@ export const replenishmentOfferMetricsBodySchema=z.object({
   filters:commonFilters
 }).strict();
 
+const offerSearchFilters=z.object({
+  marketplaceId:z.string().min(1).optional(),
+  programTypes:programs.optional(),
+  timeInterval:interval.optional(),
+  timePeriodType:period.optional(),
+  aggregationFrequency:aggregation.optional(),
+  asins:z.array(z.string().min(1)).min(1).max(20).optional(),
+  skus:z.array(z.string().min(1)).min(1).max(20).optional(),
+  fulfillmentChannelTypes:fulfillmentChannels.optional(),
+  brandNames:z.array(z.string().min(1)).min(1).max(20).optional(),
+  productGroups:z.array(z.string().min(1)).min(1).max(20).optional()
+}).strict();
+
+export const replenishmentOffersBodySchema=z.object({
+  pagination:z.object({
+    limit:z.number().int().min(1).max(500),
+    offset:z.number().int().min(0).max(9000)
+  }).strict(),
+  sort:z.object({
+    order:z.enum(['ASC','DESC']),
+    key:z.string().min(1)
+  }).strict().optional(),
+  filters:offerSearchFilters.optional()
+}).strict();
+
 export const replenishmentPartnerMetricsBodySchema=z.object({
   aggregationFrequency:aggregation.optional(),
   timeInterval:interval,

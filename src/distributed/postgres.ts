@@ -212,13 +212,17 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
 
   async createPending(
     client:OAuthClientInformationFull,
-    params:AuthorizationParams
+    params:AuthorizationParams,
+    extra?:{action?:'add_account';familyId?:string;label?:string}
   ):Promise<PendingOAuth> {
     const pending:PendingOAuth={
       id:randomUUID(),
       client,
       params,
-      createdAt:Date.now()
+      createdAt:Date.now(),
+      ...(extra?.action?{action:extra.action}:{}),
+      ...(extra?.familyId?{familyId:extra.familyId}:{}),
+      ...(extra?.label?{label:extra.label}:{})
     };
     await this.kv.put(
       'oauth.pending',
@@ -267,22 +271,26 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
     clientId:string;
     scopes:string[];
     amazon:AmazonOAuthTokens;
+    familyId?:string;
   }):Promise<{accessToken:string;refreshToken:string;expiresIn:number}> {
     const accessToken=randomBytes(32).toString('base64url');
     const refreshToken=randomBytes(32).toString('base64url');
     const now=Date.now();
+    const familyId=input.familyId??randomUUID();
     const access:OAuthAccessRecord={
       clientId:input.clientId,
       scopes:input.scopes,
       expiresAt:now+OAUTH_ACCESS_TTL_MS,
       refreshToken,
-      amazon:input.amazon
+      amazon:input.amazon,
+      familyId
     };
     const refresh:OAuthRefreshRecord={
       clientId:input.clientId,
       scopes:input.scopes,
       expiresAt:now+OAUTH_REFRESH_TTL_MS,
-      amazon:input.amazon
+      amazon:input.amazon,
+      familyId
     };
     await this.kv.putMany([
       {

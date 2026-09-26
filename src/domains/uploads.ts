@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
+import { assertExecutionAllowed } from '../core/policy.js';
 
 const CREATE:OperationDescriptor={
   id:'uploads.createUploadDestinationForResource.2020-11-01',
@@ -105,5 +106,36 @@ export class UploadsService {
     return {
       uploadDestinationId:destination.uploadDestinationId
     };
+  }
+
+  /**
+   * Approval-gated wrapper around createAndUpload that accepts the file as a
+   * base64-encoded string, ready for tool input.
+   */
+  async uploadFile(
+    marketplaceId:string,
+    input:{
+      resource:string;
+      contentType:string;
+      fileBytesBase64:string;
+    },
+    approved=false
+  ):Promise<UploadedResource> {
+    assertExecutionAllowed({
+      risk:'reversible-write',
+      approved
+    });
+
+    return this.createAndUpload(
+      marketplaceId,
+      {
+        resource:input.resource,
+        content:Buffer.from(
+          input.fileBytesBase64,
+          'base64'
+        ),
+        contentType:input.contentType
+      }
+    );
   }
 }

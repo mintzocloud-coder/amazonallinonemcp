@@ -12,7 +12,11 @@ const GET: OperationDescriptor = {
 
 export class CatalogService {
   constructor(private readonly client: AmazonClient) {}
-  search(marketplaceId: string, input: { keywords?: string; identifiers?: string[]; identifiersType?: string; pageToken?: string }) {
+  search(marketplaceId: string, input: {
+    keywords?: string; identifiers?: string[]; identifiersType?: string; pageToken?: string;
+    includedData?: string[]; locale?: string; pageSize?: number;
+    brandNames?: string[]; classificationIds?: string[];
+  }) {
     return this.client.request(SEARCH, marketplaceId, {
       query: {
         marketplaceIds: marketplaceId,
@@ -20,14 +24,22 @@ export class CatalogService {
         identifiers: input.identifiers?.join(','),
         identifiersType: input.identifiersType,
         pageToken: input.pageToken,
-        includedData: 'attributes,images,productTypes,relationships,salesRanks,summaries'
+        includedData: input.includedData?.join(',') ?? 'summaries',
+        locale: input.locale,
+        pageSize: input.pageSize,
+        brandNames: input.brandNames?.join(','),
+        classificationIds: input.classificationIds?.join(',')
       }
     });
   }
-  get(marketplaceId: string, asin: string) {
+  get(marketplaceId: string, asin: string, input: { includedData?: string[]; locale?: string } = {}) {
     const op={...GET,path:GET.path.replace('{asin}',encodeURIComponent(asin))};
     return this.client.request(op, marketplaceId, {
-      query:{marketplaceIds:marketplaceId,includedData:'attributes,images,productTypes,relationships,salesRanks,summaries'}
+      query:{
+        marketplaceIds:marketplaceId,
+        includedData: input.includedData?.join(',') ?? 'attributes,images,productTypes,relationships,salesRanks,summaries',
+        locale: input.locale
+      }
     });
   }
 }

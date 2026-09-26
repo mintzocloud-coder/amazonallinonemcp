@@ -1,5 +1,6 @@
 import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
+import { assertExecutionAllowed } from '../core/policy.js';
 
 const CREATE: OperationDescriptor = {
   id:'dataKiosk.createQuery', method:'POST', path:'/dataKiosk/2023-11-15/queries',
@@ -13,6 +14,14 @@ const LIST: OperationDescriptor = {
   id:'dataKiosk.listQueries', method:'GET', path:'/dataKiosk/2023-11-15/queries',
   risk:'read', defaultRatePerSecond:0.5, defaultBurst:5
 };
+const CANCEL: OperationDescriptor = {
+  id:'dataKiosk.cancelQuery', method:'DELETE', path:'/dataKiosk/2023-11-15/queries/{queryId}',
+  risk:'reversible-write', defaultRatePerSecond:0.5, defaultBurst:5
+};
+const DOCUMENT: OperationDescriptor = {
+  id:'dataKiosk.getDocument', method:'GET', path:'/dataKiosk/2023-11-15/documents/{documentId}',
+  risk:'read', defaultRatePerSecond:0.5, defaultBurst:5
+};
 
 export class DataKioskService {
   constructor(private readonly client: AmazonClient) {}
@@ -24,5 +33,12 @@ export class DataKioskService {
   }
   list(marketplaceId: string, paginationToken?: string) {
     return this.client.request(LIST, marketplaceId, { query:{paginationToken} });
+  }
+  cancel(marketplaceId: string, queryId: string, approved=false) {
+    assertExecutionAllowed({risk:'reversible-write',approved});
+    return this.client.request({...CANCEL,path:CANCEL.path.replace('{queryId}',encodeURIComponent(queryId))}, marketplaceId);
+  }
+  getDocument(marketplaceId: string, documentId: string) {
+    return this.client.request({...DOCUMENT,path:DOCUMENT.path.replace('{documentId}',encodeURIComponent(documentId))}, marketplaceId);
   }
 }

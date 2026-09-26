@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
-import { toolResult } from './result.js';
+import { guardToolHandler } from './result.js';
 import {
   createSupplySourceBodySchema,
   updateSupplySourceBodySchema,
@@ -41,7 +41,6 @@ import {
 import {
   fulfillmentPreviewBodySchema,
   createFulfillmentOrderBodySchema,
-  updateFulfillmentOrderBodySchema,
   createFulfillmentReturnBodySchema
 } from './schemas/fulfillment-outbound.js';
 import {
@@ -64,21 +63,146 @@ import {
 } from './schemas/shipping-v2.js';
 import { redact } from '../core/redaction.js';
 
+const fbaItemInputSchema=z.object({
+  msku:z.string().min(1),
+  quantity:z.number().int().positive(),
+  labelOwner:z.string().min(1),
+  prepOwner:z.string().min(1),
+  expiration:z.string().optional(),
+  manufacturingLotCode:z.string().optional()
+});
+
+const fbaContentUpdatePreviewBodySchema=z.object({
+  boxes:z.array(z.object({
+    contentInformationSource:z.string().min(1),
+    dimensions:z.record(z.union([z.string(),z.number(),z.boolean()])),
+    quantity:z.number().int().positive(),
+    weight:z.record(z.union([z.string(),z.number(),z.boolean()])),
+    items:z.array(fbaItemInputSchema).optional(),
+    packageId:z.string().optional()
+  })).min(1),
+  items:z.array(fbaItemInputSchema).min(1)
+});
+
+const fbaSelfShipSlotRequestSchema=z.object({
+  desiredStartDate:z.string().min(1).optional(),
+  desiredEndDate:z.string().min(1).optional()
+});
+
+const fbaReasonCommentSchema=z.object({
+  reasonComment:z.enum([
+    'APPOINTMENT_REQUESTED_BY_MISTAKE',
+    'VEHICLE_DELAY',
+    'SLOT_NOT_SUITABLE',
+    'OUTSIDE_CARRIER_BUSINESS_HOURS',
+    'UNFAVOURABLE_EXTERNAL_CONDITIONS',
+    'PROCUREMENT_DELAY',
+    'SHIPPING_PLAN_CHANGED',
+    'INCREASED_QUANTITY',
+    'OTHER'
+  ]).optional()
+});
+
+const shippingClaimBodySchema=z.object({
+  trackingId:z.string().min(1),
+  claimReason:z.enum([
+    'LOST_IN_TRANSIT',
+    'DAMAGED_IN_TRANSIT',
+    'DELIVERED_NOT_RECEIVED',
+    'ITEM_MISSING_SWITCHEROO',
+    'COD_ABUSE'
+  ]),
+  settlementType:z.enum(['REFUND','CERTIFICATE_OF_FACT']),
+  declaredValue:z.object({
+    value:z.number(),
+    unit:z.string().min(1)
+  }).optional(),
+  isReplacementPackageSent:z.boolean().optional(),
+  proofs:z.array(z.string().min(1)).optional()
+});
+
+const shippingNdrFeedbackBodySchema=z.object({
+  trackingId:z.string().min(1),
+  ndrAction:z.enum(['RESCHEDULE','REATTEMPT','RTO']),
+  ndrRequestData:z.object({
+    rescheduleDate:z.string().optional(),
+    additionalAddressNotes:z.string().optional()
+  }).optional()
+});
+
+const shippingAddressSchema=z.object({
+  name:z.string().min(1),
+  addressLine1:z.string().min(1),
+  addressLine2:z.string().optional(),
+  addressLine3:z.string().optional(),
+  city:z.string().min(1),
+  stateOrRegion:z.string().min(1),
+  postalCode:z.string().min(1),
+  countryCode:z.string().min(1),
+  phoneNumber:z.string().optional(),
+  email:z.string().optional()
+});
+
+const shippingClientReferenceDetailSchema=z.object({
+  clientReferenceType:z.string().min(1),
+  clientReferenceId:z.string().min(1)
+});
+
+const shippingCollectionFormBodySchema=z.object({
+  carrierId:z.string().min(1),
+  shipFromAddress:shippingAddressSchema.optional(),
+  clientReferenceDetails:z.array(shippingClientReferenceDetailSchema).optional()
+});
+
+const shippingCollectionFormHistoryBodySchema=z.object({
+  maxResults:z.number().int().positive().optional(),
+  carrierId:z.string().min(1).optional(),
+  shipFromAddress:shippingAddressSchema.optional(),
+  dateRange:z.object({
+    startDate:z.string().optional(),
+    endDate:z.string().optional()
+  }).optional(),
+  clientReferenceDetails:z.array(shippingClientReferenceDetailSchema).optional()
+});
+
+const shippingLinkCarrierAccountBodySchema=z.object({
+  carrierAccountType:z.string().min(1),
+  carrierAccountAttributes:z.array(z.record(z.union([z.string(),z.number(),z.boolean()]))),
+  encryptedCarrierAccountAttributes:z.array(z.record(z.union([z.string(),z.number(),z.boolean()]))).optional(),
+  clientReferenceDetails:z.array(shippingClientReferenceDetailSchema).optional()
+});
+
+const shippingUnlinkCarrierAccountBodySchema=z.object({
+  accountId:z.string().min(1).optional(),
+  clientReferenceDetails:z.array(shippingClientReferenceDetailSchema).optional()
+});
+
+const fulfillmentOffersBodySchema=z.object({
+  items:z.array(z.record(z.union([z.string(),z.number(),z.boolean()]))).min(1),
+  origin:z.record(z.union([z.string(),z.number(),z.boolean()])),
+  destination:z.record(z.union([z.string(),z.number(),z.boolean()])).optional(),
+  fulfillmentConfiguration:z.record(z.union([z.string(),z.number(),z.boolean()])).optional(),
+  marketplaceId:z.string().min(1).optional()
+});
+
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
   server.registerTool('get_fba_inbound_eligibility',{
     description:'Check whether an item is eligible for FBA inbound (program INBOUND) or commingling (program COMMINGLING) before planning. Call this first in the pipeline, before create_inbound_plan. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and the ASIN (Amazon catalog product ID). Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),asin:z.string().min(1),program:z.enum(['INBOUND','COMMINGLING'])})
-  },async input=>toolResult(await runtime().fbaInboundEligibility.getItemEligibilityPreview(input.marketplaceId,input)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),asin:z.string().min(1),program:z.enum(['INBOUND','COMMINGLING'])}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get fba inbound eligibility' }
+  },input=>guardToolHandler(async () => await runtime().fbaInboundEligibility.getItemEligibilityPreview(input.marketplaceId,input)));
 
   server.registerTool('list_inbound_plans',{
     description:'List the seller\'s FBA inbound plans. Use this to FIND a plan; use get_inbound_plan only when you already have the inboundPlanId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in); paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),pageSize:z.number().int().positive().optional(),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.list(input.marketplaceId,input.pageSize,input.paginationToken)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),pageSize:z.number().int().positive().optional(),paginationToken:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound plans' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.list(input.marketplaceId,input.pageSize,input.paginationToken)));
 
   server.registerTool('get_inbound_plan',{
     description:'Get one FBA inbound plan\'s details by ID. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1)})
-  },async input=>toolResult(await runtime().fbaInbound.get(input.marketplaceId,input.inboundPlanId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound plan' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.get(input.marketplaceId,input.inboundPlanId)));
 
   server.registerTool('create_inbound_plan',{
     description:'Create an FBA inbound plan with the official 2024-03-20 request schema. This starts the pipeline; check eligibility first and set packing information next. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), the plan body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
@@ -86,56 +210,59 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:fbaCreateInboundPlanBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.create(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create inbound plan' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.create(
     input.marketplaceId,input.body,input.approved
   )));
 
   server.registerTool('cancel_inbound_plan',{
     description:'Cancel an existing FBA inbound plan. Use list_inbound_plans to FIND the plan and get_inbound_plan to inspect it before cancelling. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.cancel(input.marketplaceId,input.inboundPlanId,input.approved)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Cancel inbound plan' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.cancel(input.marketplaceId,input.inboundPlanId,input.approved)));
 
   server.registerTool('list_inbound_plan_items',{
     description:'List the items inside an FBA inbound plan. Use get_inbound_plan for the plan header; use this for its item list. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.items(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
-
-  server.registerTool('list_inbound_shipments',{
-    description:'List the shipments inside an FBA inbound plan. Use this to FIND a shipment; use get_inbound_shipment only when you already have the shipmentId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.listShipments(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound plan items' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.items(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
 
   server.registerTool('get_inbound_shipment',{
     description:'Get one shipment\'s details within an FBA inbound plan. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and shipmentId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1)})
-  },async input=>toolResult(await runtime().fbaInbound.getShipment(input.marketplaceId,input.inboundPlanId,input.shipmentId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound shipment' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.getShipment(input.marketplaceId,input.inboundPlanId,input.shipmentId)));
 
   server.registerTool('set_inbound_packing_information',{
     description:'Set the packing information (boxes and pallets) for an FBA inbound plan. This runs right after create_inbound_plan and before generating packing options. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, the packing body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:fbaSetPackingInformationBodySchema,approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.setPackingInformation(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:fbaSetPackingInformationBodySchema,approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Set inbound packing information' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.setPackingInformation(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
 
   server.registerTool('generate_inbound_packing_options',{
     description:'Compute the available FBA inbound packing options for a plan. This starts the generate -> list -> confirm sequence for packing: generate to compute, list_inbound_packing_options to view, confirm_inbound_packing_option to lock the choice. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       inboundPlanId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.generatePackingOptions(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Generate inbound packing options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.generatePackingOptions(
     input.marketplaceId,
     input.inboundPlanId
   )));
 
   server.registerTool('list_inbound_packing_options',{
     description:'Show the FBA inbound packing options already generated for a plan. Use generate_inbound_packing_options first if no options exist; use confirm_inbound_packing_option to lock one. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.listPackingOptions(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound packing options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPackingOptions(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
 
   server.registerTool('confirm_inbound_packing_option',{
     description:'Lock in the chosen FBA inbound packing option for a plan. This is the mutating step of the generate -> list -> confirm packing sequence. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, packingOptionId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),packingOptionId:z.string().min(1),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.confirmPackingOption(input.marketplaceId,input.inboundPlanId,input.packingOptionId,input.approved)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),packingOptionId:z.string().min(1),approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Confirm inbound packing option' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.confirmPackingOption(input.marketplaceId,input.inboundPlanId,input.packingOptionId,input.approved)));
 
   server.registerTool('generate_inbound_placement_options',{
     description:'Compute the available FBA inbound placement options (which fulfillment centers receive the inventory) for a plan. This starts the generate -> list -> confirm sequence for placement, run after packing is confirmed. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and the placement request body. Read-only.',
@@ -143,8 +270,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       inboundPlanId:z.string().min(1),
       body:fbaGeneratePlacementOptionsBodySchema
-    })
-  },async input=>toolResult(await runtime().fbaInbound.generatePlacementOptions(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Generate inbound placement options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.generatePlacementOptions(
     input.marketplaceId,
     input.inboundPlanId,
     input.body
@@ -152,13 +280,15 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
 
   server.registerTool('list_inbound_placement_options',{
     description:'Show the FBA inbound placement options already generated for a plan. Use generate_inbound_placement_options first if none exist; use confirm_inbound_placement_option to lock one. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.listPlacementOptions(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound placement options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPlacementOptions(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
 
   server.registerTool('confirm_inbound_placement_option',{
     description:'Lock in the chosen FBA inbound placement option for a plan, deciding which fulfillment centers get the stock. This is the mutating step of the generate -> list -> confirm placement sequence. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, placementOptionId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),placementOptionId:z.string().min(1),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.confirmPlacementOption(input.marketplaceId,input.inboundPlanId,input.placementOptionId,input.approved)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),placementOptionId:z.string().min(1),approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Confirm inbound placement option' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.confirmPlacementOption(input.marketplaceId,input.inboundPlanId,input.placementOptionId,input.approved)));
 
   server.registerTool('generate_inbound_transportation_options',{
     description:'Compute the available FBA inbound transportation options (carrier and shipment method choices) for a plan. This starts the generate -> list -> confirm sequence for transportation, run after placement is confirmed. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and the transportation request body. Read-only.',
@@ -166,8 +296,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       inboundPlanId:z.string().min(1),
       body:fbaGenerateTransportationOptionsBodySchema
-    })
-  },async input=>toolResult(await runtime().fbaInbound.generateTransportationOptions(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Generate inbound transportation options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.generateTransportationOptions(
     input.marketplaceId,
     input.inboundPlanId,
     input.body
@@ -177,8 +308,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Show the FBA inbound transportation options already generated for a shipment. Unlike the packing and placement lists, this one is per shipment. Use generate_inbound_transportation_options first if none exist; use confirm_inbound_transportation_options to lock the choice. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and shipmentId; paginate with nextToken. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),paginationToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fbaInbound.listTransportationOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound transportation options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listTransportationOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
 
   server.registerTool('confirm_inbound_transportation_options',{
     description:'Lock in the chosen FBA inbound transportation options for a plan. This is the mutating step of the generate -> list -> confirm transportation sequence. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, the confirmation body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
@@ -187,37 +319,43 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       inboundPlanId:z.string().min(1),
       body:fbaConfirmTransportationOptionsBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.confirmTransportationOptions(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Confirm inbound transportation options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.confirmTransportationOptions(
     input.marketplaceId,input.inboundPlanId,input.body,input.approved
   )));
 
   server.registerTool('get_inbound_prep_details',{
-    description:'List the prep details (e.g. labelling and polybagging requirements) for items in an FBA inbound plan. Use this to read the current prep state; use set_inbound_prep_details to change it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.listPrepDetails(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+    description:'Get prep details (labelling and polybagging requirements) for items by their MSKU list. Use this to read the current prep state; use set_inbound_prep_details to change it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and mskus as a string list. Read-only.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),mskus:z.array(z.string().min(1)).min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound prep details' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPrepDetails(input.marketplaceId,input.mskus)));
 
   server.registerTool('set_inbound_prep_details',{
-    description:'Set the prep details for items in an FBA inbound plan. Read the current state with get_inbound_prep_details first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, the prep body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:fbaSetPrepDetailsBodySchema,approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.setPrepDetails(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+    description:'Set the prep details for items by their MSKU list. Read the current state with get_inbound_prep_details first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), the prep body with a matching marketplaceId and mskuPrepDetails, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:fbaSetPrepDetailsBodySchema,approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Set inbound prep details' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.setPrepDetails(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('get_inbound_compliance_details',{
-    description:'List the item compliance details for an FBA inbound plan. Use this to read the current compliance state; use update_inbound_compliance_details to change it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and inboundPlanId; paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.listItemComplianceDetails(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+    description:'Get item compliance details for items by their MSKU list. Use this to read the current compliance state; use update_inbound_compliance_details to change it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and mskus as a string list. Read-only.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),mskus:z.array(z.string().min(1)).min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound compliance details' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listItemComplianceDetails(input.marketplaceId,input.mskus)));
 
   server.registerTool('update_inbound_compliance_details',{
-    description:'Update item compliance details for an FBA inbound plan. Read the current state with get_inbound_compliance_details first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, the compliance body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:fbaUpdateComplianceBodySchema,approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.updateItemComplianceDetails(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+    description:'Update item compliance details for one MSKU. Read the current state with get_inbound_compliance_details first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), the compliance body with msku and taxDetails, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:fbaUpdateComplianceBodySchema,approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update inbound compliance details' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.updateItemComplianceDetails(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('update_inbound_tracking',{
-    description:'Update the tracking details for one shipment in an FBA inbound plan. This is per shipment, so use list_inbound_shipments to FIND the shipmentId first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, shipmentId, the tracking body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Update the tracking details for one shipment in an FBA inbound plan. This is per shipment, so use get_inbound_plan to FIND the shipmentId first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, shipmentId, the tracking body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),body:fbaTrackingDetailsBodySchema,approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.updateShipmentTrackingDetails(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved)));
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update inbound tracking' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.updateShipmentTrackingDetails(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved)));
 
   server.registerTool('generate_inbound_delivery_window_options',{
     description:'Compute the available delivery-window options for a shipment in an FBA inbound plan. This starts the generate -> list -> confirm sequence for the delivery window, run near the end of the pipeline. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and shipmentId. Read-only.',
@@ -225,8 +363,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       inboundPlanId:z.string().min(1),
       shipmentId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.generateDeliveryWindowOptions(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Generate inbound delivery window options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.generateDeliveryWindowOptions(
     input.marketplaceId,
     input.inboundPlanId,
     input.shipmentId
@@ -236,42 +375,47 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     description:'Show the delivery-window options already generated for a shipment in an FBA inbound plan. Use generate_inbound_delivery_window_options first if none exist; use confirm_inbound_delivery_window to lock one. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, and shipmentId; paginate with nextToken. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),paginationToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fbaInbound.listDeliveryWindowOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound delivery window options' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listDeliveryWindowOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
 
   server.registerTool('confirm_inbound_delivery_window',{
     description:'Lock in the chosen delivery window for a shipment in an FBA inbound plan. This is the mutating step of the generate -> list -> confirm delivery-window sequence. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), inboundPlanId, shipmentId, deliveryWindowOptionId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),
       deliveryWindowOptionId:z.string().min(1),approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.confirmDeliveryWindowOptions(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Confirm inbound delivery window' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.confirmDeliveryWindowOptions(
     input.marketplaceId,input.inboundPlanId,input.shipmentId,input.deliveryWindowOptionId,input.approved
   )));
 
   server.registerTool('get_inbound_operation_status',{
     description:'Poll the status of an async FBA inbound operation, such as option generation. Use this to check whether a generate_* operation finished before listing its options. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and operationId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),operationId:z.string().min(1)})
-  },async input=>toolResult(await runtime().fbaInbound.operation(input.marketplaceId,input.operationId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),operationId:z.string().min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound operation status' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.operation(input.marketplaceId,input.operationId)));
 
   server.registerTool('get_fulfillment_preview',{
-    description:'Estimate an MCF (Multi-Channel Fulfillment) outbound order\'s cost and timing without creating anything. Run this before create_fulfillment_order to sanity-check the estimate. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and the preview request body. Read-only.',
+    description:'Estimate an MCF order\'s cost, timing, and fulfillability without creating anything (v2026-07-04 getOrderPreview). Run before create_fulfillment_order to sanity-check the plan. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and the preview body with destination, origin countryCode, lineItems, and service tiers; excludeEstimatedFees skips fee estimates. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:fulfillmentPreviewBodySchema
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.preview(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get fulfillment preview' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.preview(
     input.marketplaceId,input.body
   )));
 
   server.registerTool('create_fulfillment_order',{
-    description:'Create an MCF (Multi-Channel Fulfillment) order so Amazon ships it from FBA inventory. Use get_fulfillment_preview first to estimate cost and timing. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), the order body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Create an MCF order so Amazon ships it from FBA inventory (v2026-07-04 createOrder). Use get_fulfillment_preview to estimate cost. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), orderId, destination, origin countryCode, lineItems, and approved=true; optional channel and fulfillmentConfiguration (service tiers, SHIP/HOLD action, packaging). May process asynchronously (202 Accepted). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:createFulfillmentOrderBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.create(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create fulfillment order' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.create(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -281,8 +425,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:shippingRatesBodySchema,
       shippingBusinessId:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().shipping.getRates(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get rates' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getRates(
     input.marketplaceId,input.body,input.shippingBusinessId
   )));
 
@@ -294,8 +439,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       approved:z.literal(true),
       shippingBusinessId:z.string().optional(),
       idempotencyKey:z.string().min(1).max(128).optional()
-    })
-  },async input=>toolResult(await runtime().shipping.purchaseShipment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping purchase shipment' }
+  },input=>guardToolHandler(async () => await runtime().shipping.purchaseShipment(
     input.marketplaceId,
     input.body,
     input.approved,
@@ -309,8 +455,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:easyShipCreatePackageBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().easyShip.createScheduledPackage(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Easy ship create scheduled package' }
+  },input=>guardToolHandler(async () => await runtime().easyShip.createScheduledPackage(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -319,20 +466,23 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),sku:z.string().optional(),sortOrder:z.enum(['ASCENDING','DESCENDING']).optional(),
       details:z.enum(['SHOW','HIDE']).optional(),nextToken:z.string().optional(),maxResults:z.number().int().positive().optional()
-    })
-  },async input=>toolResult(await runtime().awd.listInventory(input.marketplaceId,input)));
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List awd inventory' }
+  },input=>guardToolHandler(async () => await runtime().awd.listInventory(input.marketplaceId,input)));
 
   server.registerTool('list_supply_sources',{
     description:'List the seller\'s configured supply sources (origins of inbound inventory, referenced when creating inbound plans). Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in); paginate with nextToken. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),nextPageToken:z.string().optional(),pageSize:z.number().int().positive().optional()})
-  },async input=>toolResult(await runtime().supplySources.list(input.marketplaceId,input.nextPageToken,input.pageSize)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),nextPageToken:z.string().optional(),pageSize:z.number().int().positive().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List supply sources' }
+  },input=>guardToolHandler(async () => await runtime().supplySources.list(input.marketplaceId,input.nextPageToken,input.pageSize)));
   server.registerTool('get_eligible_merchant_shipping_services',{
     description:'Get the eligible Buy Shipping (Merchant Fulfillment) services for a seller-fulfilled order. This starts the eligible services -> additional inputs -> create shipment sequence. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and the request body. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:merchantEligibleServicesBodySchema
-    })
-  },async input=>toolResult(await runtime().merchantFulfillment.eligibleServices(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get eligible merchant shipping services' }
+  },input=>guardToolHandler(async () => await runtime().merchantFulfillment.eligibleServices(
     input.marketplaceId,input.body
   )));
 
@@ -341,8 +491,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:merchantAdditionalInputsBodySchema
-    })
-  },async input=>toolResult(await runtime().merchantFulfillment.additionalSellerInputs(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get merchant shipping additional inputs' }
+  },input=>guardToolHandler(async () => await runtime().merchantFulfillment.additionalSellerInputs(
     input.marketplaceId,input.body
   )));
 
@@ -352,15 +503,17 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:merchantCreateShipmentBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().merchantFulfillment.createShipment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create merchant fulfillment shipment' }
+  },input=>guardToolHandler(async () => await runtime().merchantFulfillment.createShipment(
     input.marketplaceId,input.body,input.approved
   )));
 
   server.registerTool('get_merchant_fulfillment_shipment',{
     description:'Get a Merchant Fulfillment shipment\'s details by shipmentId. PII in the response is redacted before it reaches you. Use this to inspect a shipment created by create_merchant_fulfillment_shipment. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and shipmentId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)})
-  },async input=>{
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get merchant fulfillment shipment' }
+  },input=>guardToolHandler(async () => {
     const rt=runtime();
     const path=`/mfn/v0/shipments/${encodeURIComponent(input.shipmentId)}`;
     const rdt=await rt.restrictedDataTokens.create(input.marketplaceId,[{
@@ -372,13 +525,14 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       input.shipmentId,
       rdt.restrictedDataToken
     );
-    return toolResult(redact(shipment));
-  });
+    return redact(shipment);
+  }));
 
   server.registerTool('cancel_merchant_fulfillment_shipment',{
     description:'Cancel a Merchant Fulfillment shipment. Use get_merchant_fulfillment_shipment to inspect it first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), shipmentId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().merchantFulfillment.cancelShipment(input.marketplaceId,input.shipmentId,input.approved)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),approved:z.literal(true)}),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Cancel merchant fulfillment shipment' }
+  },input=>guardToolHandler(async () => await runtime().merchantFulfillment.cancelShipment(input.marketplaceId,input.shipmentId,input.approved)));
 
   server.registerTool('shipping_direct_purchase',{
     description:'Buy an Amazon Shipping v2 label in one call without a separate rate quote. Use shipping_get_rates first if you want to compare quotes. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), the purchase body, and approved=true; optional idempotencyKey and locale. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
@@ -389,8 +543,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       idempotencyKey:z.string().min(1).max(128).optional(),
       locale:z.string().min(2).max(20).optional(),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().shipping.directPurchaseShipment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping direct purchase' }
+  },input=>guardToolHandler(async () => await runtime().shipping.directPurchaseShipment(
     input.marketplaceId,
     input.body,
     input.approved,
@@ -406,20 +561,23 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       body:shippingOneClickBodySchema,
       shippingBusinessId:z.string().optional(),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().shipping.oneClickShipment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping one click' }
+  },input=>guardToolHandler(async () => await runtime().shipping.oneClickShipment(
     input.marketplaceId,input.body,input.approved,input.shippingBusinessId
   )));
 
   server.registerTool('shipping_get_tracking',{
     description:'Get Amazon Shipping v2 tracking information for a shipment. Use this after buying a label; use shipping_get_documents for the label documents. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and query filters; optional shippingBusinessId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({}),shippingBusinessId:z.string().optional()})
-  },async input=>toolResult(await runtime().shipping.getTracking(input.marketplaceId,input.query,input.shippingBusinessId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({}),shippingBusinessId:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get tracking' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getTracking(input.marketplaceId,input.query,input.shippingBusinessId)));
 
   server.registerTool('shipping_get_documents',{
     description:'Get Amazon Shipping v2 shipment documents (labels and forms) for a purchased shipment. Use this after buying a label; use shipping_get_tracking for status updates. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and shipmentId; optional shippingBusinessId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({}),shippingBusinessId:z.string().optional()})
-  },async input=>toolResult(await runtime().shipping.getShipmentDocuments(input.marketplaceId,input.shipmentId,input.query,input.shippingBusinessId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({}),shippingBusinessId:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get documents' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getShipmentDocuments(input.marketplaceId,input.shipmentId,input.query,input.shippingBusinessId)));
 
   server.registerTool('shipping_cancel_shipment',{
     description:'Request cancellation of an Amazon Shipping v2 shipment. Amazon exposes no status GET for this API, so verification stays pending after Amazon accepts the request. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), shipmentId, and approved=true; optional shippingBusinessId. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
@@ -428,8 +586,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       shipmentId:z.string().min(1),
       shippingBusinessId:z.string().optional(),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().shipping.cancelShipment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping cancel shipment' }
+  },input=>guardToolHandler(async () => await runtime().shipping.cancelShipment(
     input.marketplaceId,
     input.shipmentId,
     input.approved,
@@ -438,13 +597,15 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
 
   server.registerTool('shipping_get_additional_inputs',{
     description:'Get the extra required inputs schema needed to purchase an Amazon Shipping v2 shipment. Call this when a purchase asks for more inputs, before retrying the buy. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and query filters; optional shippingBusinessId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])),shippingBusinessId:z.string().optional()})
-  },async input=>toolResult(await runtime().shipping.getAdditionalInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])),shippingBusinessId:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get additional inputs' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getAdditionalInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
 
   server.registerTool('shipping_get_carrier_account_form_inputs',{
     description:'Get the form inputs needed to set up an Amazon Shipping v2 carrier account. Use this to see what fields a carrier requires; use shipping_get_carrier_accounts to list existing accounts. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and query filters; optional shippingBusinessId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])),shippingBusinessId:z.string().optional()})
-  },async input=>toolResult(await runtime().shipping.getCarrierAccountFormInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])),shippingBusinessId:z.string().optional()}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get carrier account form inputs' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getCarrierAccountFormInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
 
   server.registerTool('shipping_get_carrier_accounts',{
     description:'List the seller\'s Amazon Shipping v2 carrier accounts. Use this to FIND an account; use shipping_get_carrier_account_form_inputs for the setup form of a new one. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and the request body; optional shippingBusinessId. Read-only.',
@@ -452,8 +613,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:shippingCarrierAccountsBodySchema,
       shippingBusinessId:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().shipping.getCarrierAccounts(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get carrier accounts' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getCarrierAccounts(
     input.marketplaceId,input.body,input.shippingBusinessId
   )));
 
@@ -462,15 +624,17 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:easyShipListSlotsBodySchema
-    })
-  },async input=>toolResult(await runtime().easyShip.listHandoverSlots(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Easy ship list handover slots' }
+  },input=>guardToolHandler(async () => await runtime().easyShip.listHandoverSlots(
     input.marketplaceId,input.body
   )));
 
   server.registerTool('easy_ship_get_scheduled_package',{
     description:'Get an Easy Ship (India) scheduled package\'s details. Use this to inspect a package; use easy_ship_update_scheduled_packages to change it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and query filters. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()]))})
-  },async input=>toolResult(await runtime().easyShip.getScheduledPackage(input.marketplaceId,input.query)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()]))}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Easy ship get scheduled package' }
+  },input=>guardToolHandler(async () => await runtime().easyShip.getScheduledPackage(input.marketplaceId,input.query)));
 
   server.registerTool('easy_ship_update_scheduled_packages',{
     description:'Update Easy Ship (India) scheduled packages. Inspect the current state with easy_ship_get_scheduled_package first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), the update body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
@@ -478,8 +642,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:easyShipUpdatePackagesBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().easyShip.updateScheduledPackages(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Easy ship update scheduled packages' }
+  },input=>guardToolHandler(async () => await runtime().easyShip.updateScheduledPackages(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -489,20 +654,23 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:easyShipBulkBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().easyShip.createScheduledPackageBulk(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Easy ship create bulk packages' }
+  },input=>guardToolHandler(async () => await runtime().easyShip.createScheduledPackageBulk(
     input.marketplaceId,input.body,input.approved
   )));
 
   server.registerTool('external_fulfillment_list_shipments',{
     description:'List shipments handled by external (third-party) fulfillment providers rather than Amazon. Use this to FIND shipments before fetching a single one by ID. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in); query filters are optional. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})})
-  },async input=>toolResult(await runtime().externalFulfillment.listShipments(input.marketplaceId,input.query)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment list shipments' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.listShipments(input.marketplaceId,input.query)));
 
   server.registerTool('external_fulfillment_get_shipment',{
     description:'Fetch full details of one External Fulfillment shipment, a shipment managed at a third-party warehouse. Use external_fulfillment_list_shipments to FIND a shipment; use this tool only when you already have the shipmentId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and shipmentId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)})
-  },async input=>toolResult(await runtime().externalFulfillment.getShipment(input.marketplaceId,input.shipmentId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment get shipment' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.getShipment(input.marketplaceId,input.shipmentId)));
 
   server.registerTool('external_fulfillment_process_shipment',{
     description:'Confirm or reject an External Fulfillment shipment, accepting or refusing the warehouse\'s proposed shipment. Check the shipment with external_fulfillment_get_shipment first, then pass operation as CONFIRM or REJECT. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), shipmentId, and operation. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
@@ -512,8 +680,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       operation:z.enum(['CONFIRM','REJECT']),
       body:externalShipmentAcknowledgementBodySchema.optional(),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.processShipment(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'External fulfillment process shipment' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.processShipment(
     input.marketplaceId,
     input.shipmentId,
     input.operation,
@@ -528,8 +697,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       shipmentId:z.string().min(1),
       body:externalPackagesBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.createPackages(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'External fulfillment create packages' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.createPackages(
     input.marketplaceId,input.shipmentId,input.body,input.approved
   )));
 
@@ -539,20 +709,23 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:externalBatchInventoryBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.batchInventory(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'External fulfillment batch inventory' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.batchInventory(
     input.marketplaceId,input.body,input.approved
   )));
 
   server.registerTool('external_fulfillment_list_returns',{
     description:'List External Fulfillment returns with optional filters. Use this tool to FIND a return; use external_fulfillment_get_return only when you already have the returnId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in). Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})})
-  },async input=>toolResult(await runtime().externalFulfillment.listReturns(input.marketplaceId,input.query)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment list returns' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.listReturns(input.marketplaceId,input.query)));
 
   server.registerTool('external_fulfillment_get_return',{
     description:'Fetch full details of one External Fulfillment return. Use external_fulfillment_list_returns to FIND the return first; use this tool only when you already have the returnId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and returnId. Read-only.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),returnId:z.string().min(1)})
-  },async input=>toolResult(await runtime().externalFulfillment.getReturn(input.marketplaceId,input.returnId)));
+    inputSchema:z.object({marketplaceId:z.string().min(1),returnId:z.string().min(1)}),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment get return' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.getReturn(input.marketplaceId,input.returnId)));
 
 
   server.registerTool('update_inbound_plan_name',{
@@ -562,8 +735,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       inboundPlanId:z.string().min(1),
       name:fbaPlanNameSchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.updatePlanName(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update inbound plan name' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.updatePlanName(
     input.marketplaceId,input.inboundPlanId,input.name,input.approved
   )));
 
@@ -574,8 +748,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       inboundPlanId:z.string().min(1),
       packingGroupId:z.string().min(1),
       paginationToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fbaInbound.listPackingGroupBoxes(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound packing group boxes' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPackingGroupBoxes(
     input.marketplaceId,input.inboundPlanId,input.packingGroupId,input.paginationToken
   )));
 
@@ -586,8 +761,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       inboundPlanId:z.string().min(1),
       shipmentId:z.string().min(1),
       paginationToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fbaInbound.listShipmentItems(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound shipment items' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listShipmentItems(
     input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken
   )));
 
@@ -598,8 +774,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       inboundPlanId:z.string().min(1),
       shipmentId:z.string().min(1),
       paginationToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fbaInbound.listShipmentBoxes(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound shipment boxes' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listShipmentBoxes(
     input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken
   )));
 
@@ -610,8 +787,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       inboundPlanId:z.string().min(1),
       shipmentId:z.string().min(1),
       paginationToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fbaInbound.listShipmentPallets(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound shipment pallets' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listShipmentPallets(
     input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken
   )));
 
@@ -623,8 +801,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       shipmentId:z.string().min(1),
       name:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.updateShipmentName(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update inbound shipment name' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.updateShipmentName(
     input.marketplaceId,input.inboundPlanId,input.shipmentId,input.name,input.approved
   )));
 
@@ -636,84 +815,97 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       shipmentId:z.string().min(1),
       body:fbaSourceAddressBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fbaInbound.updateShipmentSourceAddress(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update inbound source address' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.updateShipmentSourceAddress(
     input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved
   )));
 
   server.registerTool('create_inbound_item_labels',{
-    description:'Create marketplace item labels, the product labels Amazon scans when receiving FBA inventory, for inbound items. Use this for item labels, not box or pallet labels. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the label request body. Mutating: changes live Amazon data. Confirm with the user before calling.',
+    description:'Create marketplace item labels, the product labels Amazon scans when receiving FBA inventory, for inbound items. Use this for item labels, not box or pallet labels. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), the label body with a matching marketplaceId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:fbaCreateMarketplaceItemLabelsBodySchema
-    })
-  },async input=>toolResult(await runtime().fbaInbound.createMarketplaceItemLabels(
-    input.marketplaceId,input.body
+      body:fbaCreateMarketplaceItemLabelsBodySchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create inbound item labels' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.createMarketplaceItemLabels(
+    input.marketplaceId,input.body,input.approved
   )));
 
   server.registerTool('list_fulfillment_orders',{
-    description:'List Multi-Channel Fulfillment (MCF) orders that Amazon ships for the seller\'s non-Amazon channels. Use this tool to FIND orders by date; use get_fulfillment_order only when you already have the sellerFulfillmentOrderId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and queryStartDate; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z; paginate with nextToken. Read-only.',
+    description:'List MCF orders for the seller\'s non-Amazon channels (v2026-07-04 listOrders). Use this to FIND orders by update time; use get_fulfillment_order only when you already have an orderId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and updatedAfter (ISO 8601, e.g. 2026-09-01T00:00:00Z); paginate with pageToken; shipments INCLUDE adds package details. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      queryStartDate:z.string().min(1),
-      nextToken:z.string().optional()
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.list(
-    input.marketplaceId,input.queryStartDate,input.nextToken
+      updatedAfter:z.string().min(1),
+      pageToken:z.string().optional(),
+      shipments:z.enum(['INCLUDE','EXCLUDE']).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List fulfillment orders' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.list(
+    input.marketplaceId,input.updatedAfter,input.pageToken,input.shipments
   )));
 
   server.registerTool('get_fulfillment_order',{
-    description:'Fetch full details of one MCF fulfillment order. Use list_fulfillment_orders to FIND the order first; use this tool only when you already have the sellerFulfillmentOrderId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and sellerFulfillmentOrderId. Read-only.',
+    description:'Fetch full details of one MCF order (v2026-07-04 getOrder). Use list_fulfillment_orders to FIND the order first; use this only when you already have an orderId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and orderId; shipments INCLUDE adds shipments, packages, and carrier tracking. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      sellerFulfillmentOrderId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.get(
-    input.marketplaceId,input.sellerFulfillmentOrderId
+      orderId:z.string().min(1),
+      shipments:z.enum(['INCLUDE','EXCLUDE']).optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get fulfillment order' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.get(
+    input.marketplaceId,input.orderId,input.shipments
   )));
 
   server.registerTool('update_fulfillment_order',{
-    description:'Update a pending MCF fulfillment order, such as its address, items, or shipping options, before it ships. View it first with get_fulfillment_order; use cancel_fulfillment_order to void it instead. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), sellerFulfillmentOrderId, and the update body. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Switch a pending MCF order between HOLD and SHIP (v2026-07-04 updateOrder; only the action can change). View it first with get_fulfillment_order; use cancel_fulfillment_order to void it instead. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), orderId, action (SHIP or HOLD), and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      sellerFulfillmentOrderId:z.string().min(1),
-      body:updateFulfillmentOrderBodySchema,
+      orderId:z.string().min(1),
+      action:z.enum(['SHIP','HOLD']),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.update(
-    input.marketplaceId,input.sellerFulfillmentOrderId,input.body,input.approved
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update fulfillment order' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.update(
+    input.marketplaceId,input.orderId,input.action,input.approved
   )));
 
   server.registerTool('cancel_fulfillment_order',{
-    description:'Cancel an MCF fulfillment order that has not shipped yet. Use this to void the order; use update_fulfillment_order to change its details instead. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and sellerFulfillmentOrderId. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Cancel an MCF order that has not shipped yet (v2026-07-04 cancelOrder; processed asynchronously). Use update_fulfillment_order to switch HOLD/SHIP instead of voiding. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), orderId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      sellerFulfillmentOrderId:z.string().min(1),
+      orderId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.cancel(
-    input.marketplaceId,input.sellerFulfillmentOrderId,input.approved
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Cancel fulfillment order' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.cancel(
+    input.marketplaceId,input.orderId,input.approved
   )));
 
   server.registerTool('get_fulfillment_tracking',{
-    description:'Get package tracking details for an MCF fulfillment order. Use get_fulfillment_order for the order\'s overall status; use this when you need carrier tracking for its packages. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and packageTrackingId. Read-only.',
+    description:'Get shipment tracking milestones for an MCF package via the grantless Shipment Tracking API (v2026-01-30 getShipmentTracking; US store only). Use get_fulfillment_order with shipments INCLUDE for an order\'s packages; use this with a carrier tracking number. Requires marketplaceId and packageTrackingId; optional carrierCode and aftn. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      packageTrackingId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.tracking(
-    input.marketplaceId,input.packageTrackingId
+      packageTrackingId:z.string().min(1),
+      carrierCode:z.string().optional(),
+      aftn:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get fulfillment tracking' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.tracking(
+    input.marketplaceId,input.packageTrackingId,input.carrierCode,input.aftn
   )));
 
   server.registerTool('create_fulfillment_return',{
-    description:'Create a return for an MCF fulfillment order, starting the customer-return process. Confirm the order exists with get_fulfillment_order first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), sellerFulfillmentOrderId, and the return request body. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    description:'Create a return for an MCF order, starting the customer-return process. Deprecated in v2026-07-04 with no replacement, so this still calls the legacy v2020-07-01 operation. Confirm the order exists with get_fulfillment_order first. Requires marketplaceId, sellerFulfillmentOrderId, the return body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       sellerFulfillmentOrderId:z.string().min(1),
       body:createFulfillmentReturnBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().fulfillmentOutbound.createReturn(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create fulfillment return' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.createReturn(
     input.marketplaceId,input.sellerFulfillmentOrderId,input.body,input.approved
   )));
 
@@ -722,8 +914,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       supplySourceId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().supplySources.get(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get supply source' }
+  },input=>guardToolHandler(async () => await runtime().supplySources.get(
     input.marketplaceId,input.supplySourceId
   )));
 
@@ -733,8 +926,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:createSupplySourceBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().supplySources.create(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Create supply source' }
+  },input=>guardToolHandler(async () => await runtime().supplySources.create(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -745,8 +939,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       supplySourceId:z.string().min(1),
       body:updateSupplySourceBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().supplySources.update(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update supply source' }
+  },input=>guardToolHandler(async () => await runtime().supplySources.update(
     input.marketplaceId,input.supplySourceId,input.body,input.approved
   )));
 
@@ -757,8 +952,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       supplySourceId:z.string().min(1),
       status:updateSupplySourceStatusSchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().supplySources.updateStatus(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Update supply source status' }
+  },input=>guardToolHandler(async () => await runtime().supplySources.updateStatus(
     input.marketplaceId,input.supplySourceId,input.status,input.approved
   )));
 
@@ -767,8 +963,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
-    })
-  },async input=>toolResult(await runtime().awd.listInboundShipments(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List awd inbound shipments' }
+  },input=>guardToolHandler(async () => await runtime().awd.listInboundShipments(
     input.marketplaceId,input.query
   )));
 
@@ -780,8 +977,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       packageId:z.string().min(1),
       body:externalPackageBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.updatePackage(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment update package' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.updatePackage(
     input.marketplaceId,input.shipmentId,input.packageId,input.body,input.approved
   )));
 
@@ -793,8 +991,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       packageId:z.string().min(1),
       body:externalPackageDeliveryStatusBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.updatePackageStatus(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment update package status' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.updatePackageStatus(
     input.marketplaceId,input.shipmentId,input.packageId,input.body,input.approved
   )));
 
@@ -804,8 +1003,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
       query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.retrieveShippingOptions(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment shipping options' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.retrieveShippingOptions(
     input.marketplaceId,input.shipmentId,input.query
   )));
 
@@ -815,8 +1015,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.generateInvoice(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'External fulfillment generate invoice' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.generateInvoice(
     input.marketplaceId,input.shipmentId,input.approved
   )));
 
@@ -825,8 +1026,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.retrieveInvoice(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'External fulfillment retrieve invoice' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.retrieveInvoice(
     input.marketplaceId,input.shipmentId
   )));
 
@@ -837,8 +1039,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       shipmentId:z.string().min(1),
       body:externalShipLabelsBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().externalFulfillment.generateShipLabels(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'External fulfillment generate ship labels' }
+  },input=>guardToolHandler(async () => await runtime().externalFulfillment.generateShipLabels(
     input.marketplaceId,input.shipmentId,input.body,input.approved
   )));
 
@@ -848,8 +1051,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:awdInboundPackagesBodySchema
-    })
-  },async input=>toolResult(await runtime().awd.checkInboundEligibility(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd check inbound eligibility' }
+  },input=>guardToolHandler(async () => await runtime().awd.checkInboundEligibility(
     input.marketplaceId,input.body
   )));
 
@@ -859,8 +1063,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:awdCreateInboundBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.createInbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Awd create inbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.createInbound(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -869,8 +1074,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().awd.getInbound(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd get inbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.getInbound(
     input.marketplaceId,input.orderId
   )));
 
@@ -881,8 +1087,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       orderId:z.string().min(1),
       body:awdUpdateInboundBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.updateInbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd update inbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.updateInbound(
     input.marketplaceId,input.orderId,input.body,input.approved
   )));
 
@@ -892,8 +1099,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.cancelInbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd cancel inbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.cancelInbound(
     input.marketplaceId,input.orderId,input.approved
   )));
 
@@ -903,8 +1111,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.confirmInbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Awd confirm inbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.confirmInbound(
     input.marketplaceId,input.orderId,input.approved
   )));
 
@@ -913,8 +1122,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().awd.getInboundShipment(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd get inbound shipment' }
+  },input=>guardToolHandler(async () => await runtime().awd.getInboundShipment(
     input.marketplaceId,input.shipmentId
   )));
 
@@ -924,8 +1134,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1),
       query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
-    })
-  },async input=>toolResult(await runtime().awd.getInboundShipmentLabels(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd get inbound shipment labels' }
+  },input=>guardToolHandler(async () => await runtime().awd.getInboundShipmentLabels(
     input.marketplaceId,input.shipmentId,input.query
   )));
 
@@ -934,8 +1145,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       shipmentId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().awd.getLabelPageTypes(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd get label page types' }
+  },input=>guardToolHandler(async () => await runtime().awd.getLabelPageTypes(
     input.marketplaceId,input.shipmentId
   )));
 
@@ -946,8 +1158,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       shipmentId:z.string().min(1),
       body:awdTransportBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.updateInboundShipmentTransport(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd update inbound transport' }
+  },input=>guardToolHandler(async () => await runtime().awd.updateInboundShipmentTransport(
     input.marketplaceId,input.shipmentId,input.body,input.approved
   )));
 
@@ -956,8 +1169,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
-    })
-  },async input=>toolResult(await runtime().awd.listOutbounds(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd list outbound orders' }
+  },input=>guardToolHandler(async () => await runtime().awd.listOutbounds(
     input.marketplaceId,input.query
   )));
 
@@ -967,8 +1181,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:awdCreateOutboundBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.createOutbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Awd create outbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.createOutbound(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -977,8 +1192,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().awd.getOutbound(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd get outbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.getOutbound(
     input.marketplaceId,input.orderId
   )));
 
@@ -989,8 +1205,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       orderId:z.string().min(1),
       body:awdUpdateOutboundBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.updateOutbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd update outbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.updateOutbound(
     input.marketplaceId,input.orderId,input.body,input.approved
   )));
 
@@ -1000,8 +1217,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.confirmOutbound(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Awd confirm outbound order' }
+  },input=>guardToolHandler(async () => await runtime().awd.confirmOutbound(
     input.marketplaceId,input.orderId,input.approved
   )));
 
@@ -1010,8 +1228,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
-    })
-  },async input=>toolResult(await runtime().awd.listReplenishmentOrders(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd list replenishment orders' }
+  },input=>guardToolHandler(async () => await runtime().awd.listReplenishmentOrders(
     input.marketplaceId,input.query
   )));
 
@@ -1021,8 +1240,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       body:awdCreateReplenishmentBodySchema,
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.createReplenishmentOrder(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Awd create replenishment order' }
+  },input=>guardToolHandler(async () => await runtime().awd.createReplenishmentOrder(
     input.marketplaceId,input.body,input.approved
   )));
 
@@ -1031,8 +1251,9 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1)
-    })
-  },async input=>toolResult(await runtime().awd.getReplenishmentOrder(
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Awd get replenishment order' }
+  },input=>guardToolHandler(async () => await runtime().awd.getReplenishmentOrder(
     input.marketplaceId,input.orderId
   )));
 
@@ -1042,9 +1263,315 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       marketplaceId:z.string().min(1),
       orderId:z.string().min(1),
       approved:z.literal(true)
-    })
-  },async input=>toolResult(await runtime().awd.confirmReplenishmentOrder(
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Awd confirm replenishment order' }
+  },input=>guardToolHandler(async () => await runtime().awd.confirmReplenishmentOrder(
     input.marketplaceId,input.orderId,input.approved
+  )));
+
+  server.registerTool('list_inbound_plan_boxes',{
+    description:'List the boxes defined across an FBA inbound plan. Use this for plan-level boxes; use list_inbound_shipment_boxes for a shipment\'s boxes and list_inbound_packing_group_boxes for a packing group\'s boxes. Requires marketplaceId and inboundPlanId; pageSize 1-1000; paginate with paginationToken. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      pageSize:z.number().int().min(1).max(1000).optional(),
+      paginationToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound plan boxes' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPlanBoxes(
+    input.marketplaceId,input.inboundPlanId,input.pageSize,input.paginationToken
+  )));
+
+  server.registerTool('list_inbound_plan_pallets',{
+    description:'List the pallets defined across an FBA inbound plan. Use this for plan-level pallets; use list_inbound_shipment_pallets for a shipment\'s pallets and list_inbound_plan_boxes for boxes. Requires marketplaceId and inboundPlanId; pageSize 1-1000; paginate with paginationToken. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      pageSize:z.number().int().min(1).max(1000).optional(),
+      paginationToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound plan pallets' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPlanPallets(
+    input.marketplaceId,input.inboundPlanId,input.pageSize,input.paginationToken
+  )));
+
+  server.registerTool('list_inbound_packing_group_items',{
+    description:'List the items inside one packing group of an FBA inbound plan. Use this for packing-group items; use list_inbound_plan_items for plan items and list_inbound_shipment_items for shipment items. Requires marketplaceId, inboundPlanId, and packingGroupId; paginate with paginationToken. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      packingGroupId:z.string().min(1),
+      pageSize:z.number().int().positive().optional(),
+      paginationToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound packing group items' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listPackingGroupItems(
+    input.marketplaceId,input.inboundPlanId,input.packingGroupId,input.pageSize,input.paginationToken
+  )));
+
+  server.registerTool('generate_inbound_shipment_content_update_previews',{
+    description:'Generate content-update previews for an FBA inbound shipment, proposing new box and item contents. This starts the generate -> list -> get -> confirm sequence; apply one with confirm_inbound_shipment_content_update_preview. Requires marketplaceId, inboundPlanId, shipmentId, the boxes+items body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:fbaContentUpdatePreviewBodySchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Generate inbound shipment content update previews' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.generateShipmentContentUpdatePreviews(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved
+  )));
+
+  server.registerTool('list_inbound_shipment_content_update_previews',{
+    description:'List the content-update previews already generated for an FBA inbound shipment. Generate first with generate_inbound_shipment_content_update_previews; inspect one with get_inbound_shipment_content_update_preview. Requires marketplaceId, inboundPlanId, and shipmentId; pageSize 1-20; paginate with paginationToken. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      pageSize:z.number().int().min(1).max(20).optional(),
+      paginationToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound shipment content update previews' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listShipmentContentUpdatePreviews(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.pageSize,input.paginationToken
+  )));
+
+  server.registerTool('get_inbound_shipment_content_update_preview',{
+    description:'Get one content-update preview for an FBA inbound shipment. List previews with list_inbound_shipment_content_update_previews first; use confirm_inbound_shipment_content_update_preview to apply it. Requires marketplaceId, inboundPlanId, shipmentId, and contentUpdatePreviewId. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      contentUpdatePreviewId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound shipment content update preview' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.getShipmentContentUpdatePreview(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.contentUpdatePreviewId
+  )));
+
+  server.registerTool('confirm_inbound_shipment_content_update_preview',{
+    description:'Apply a confirmed content-update preview to an FBA inbound shipment. This is the mutating step of the generate -> list -> get -> confirm sequence; review the preview first. Requires marketplaceId, inboundPlanId, shipmentId, contentUpdatePreviewId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      contentUpdatePreviewId:z.string().min(1),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Confirm inbound shipment content update preview' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.confirmShipmentContentUpdatePreview(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.contentUpdatePreviewId,input.approved
+  )));
+
+  server.registerTool('generate_inbound_self_ship_appointment_slots',{
+    description:'Compute self-ship appointment slots for an FBA inbound shipment (seller-arranged transport). This starts the generate -> list -> schedule sequence; optional ISO-8601 desiredStartDate and desiredEndDate bound the search. Requires marketplaceId, inboundPlanId, and shipmentId. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:fbaSelfShipSlotRequestSchema.optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Generate inbound self ship appointment slots' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.generateSelfShipAppointmentSlots(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body
+  )));
+
+  server.registerTool('list_inbound_self_ship_appointment_slots',{
+    description:'Show the self-ship appointment slots already generated for an FBA inbound shipment. Generate first with generate_inbound_self_ship_appointment_slots; book one with schedule_inbound_self_ship_appointment. Requires marketplaceId, inboundPlanId, and shipmentId; paginate with paginationToken. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      pageSize:z.number().int().positive().optional(),
+      paginationToken:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'List inbound self ship appointment slots' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.listSelfShipAppointmentSlots(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.pageSize,input.paginationToken
+  )));
+
+  server.registerTool('schedule_inbound_self_ship_appointment',{
+    description:'Book a self-ship appointment slot for an FBA inbound shipment. This is the mutating step of the generate -> list -> schedule sequence; optional reasonComment documents why. Requires marketplaceId, inboundPlanId, shipmentId, slotId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      slotId:z.string().min(1),
+      body:fbaReasonCommentSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Schedule inbound self ship appointment' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.scheduleSelfShipAppointment(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.slotId,input.body,input.approved
+  )));
+
+  server.registerTool('cancel_inbound_self_ship_appointment',{
+    description:'Cancel the self-ship appointment of an FBA inbound shipment. Use schedule_inbound_self_ship_appointment to book instead; optional reasonComment with a reason code explains why. Requires marketplaceId, inboundPlanId, shipmentId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:fbaReasonCommentSchema,
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Cancel inbound self ship appointment' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.cancelSelfShipAppointment(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved
+  )));
+
+  server.registerTool('get_inbound_delivery_challan_document',{
+    description:'Get the delivery challan document for an FBA inbound shipment, used for PCP (partnered carrier) transport in India. Use this only for challan paperwork; use list_inbound_shipment_items for shipment contents. Requires marketplaceId, inboundPlanId, and shipmentId. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1)
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get inbound delivery challan document' }
+  },input=>guardToolHandler(async () => await runtime().fbaInbound.getDeliveryChallanDocument(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId
+  )));
+
+  server.registerTool('shipping_create_claim',{
+    description:'File a claim with Amazon Shipping v2 for a lost, damaged, or missing shipment. Use this after delivery problems; use shipping_get_tracking to check status first. Requires marketplaceId, trackingId, claimReason, settlementType, and approved=true; optional declaredValue, isReplacementPackageSent, proofs. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingClaimBodySchema,
+      approved:z.literal(true),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping create claim' }
+  },input=>guardToolHandler(async () => await runtime().shipping.createClaim(
+    input.marketplaceId,input.body,input.approved,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_submit_ndr_feedback',{
+    description:'Submit non-delivery-report (NDR) feedback for an Amazon Shipping v2 package, e.g. reschedule, reattempt, or RTO. Use this when a delivery attempt failed; Amazon returns 204 with no body so verification stays pending. Requires marketplaceId, trackingId, ndrAction, and approved=true; optional ndrRequestData. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingNdrFeedbackBodySchema,
+      approved:z.literal(true),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping submit ndr feedback' }
+  },input=>guardToolHandler(async () => await runtime().shipping.submitNdrFeedback(
+    input.marketplaceId,input.body,input.approved,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_generate_collection_form',{
+    description:'Generate a collection form (pickup manifest) for an Amazon Shipping v2 carrier. Use this to create the form; use shipping_get_collection_form to fetch it later and shipping_get_collection_form_history for past forms. Requires marketplaceId, carrierId, and approved=true; optional shipFromAddress and clientReferenceDetails. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingCollectionFormBodySchema,
+      approved:z.literal(true),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping generate collection form' }
+  },input=>guardToolHandler(async () => await runtime().shipping.generateCollectionForm(
+    input.marketplaceId,input.body,input.approved,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_get_collection_form_history',{
+    description:'List past Amazon Shipping v2 collection forms via a filtered history query. Use this to FIND forms; use shipping_get_collection_form only when you already have the collectionFormId. Requires marketplaceId and the filter body (maxResults, carrierId, shipFromAddress, dateRange, clientReferenceDetails all optional). Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:shippingCollectionFormHistoryBodySchema,
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get collection form history' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getCollectionFormHistory(
+    input.marketplaceId,input.body,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_get_collection_form',{
+    description:'Get one Amazon Shipping v2 collection form by ID. Use shipping_get_collection_form_history to FIND forms first; use this only when you already have the collectionFormId. Requires marketplaceId and collectionFormId. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      collectionFormId:z.string().min(1),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get collection form' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getCollectionForm(
+    input.marketplaceId,input.collectionFormId,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_get_unmanifested_shipments',{
+    description:'List Amazon Shipping v2 shipments not yet added to a manifest. Use this to find unmanifested work before generating a collection form; optional clientReferenceDetails filter the query. Requires marketplaceId. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.object({
+        clientReferenceDetails:z.array(shippingClientReferenceDetailSchema).optional()
+      }),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get unmanifested shipments' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getUnmanifestedShipments(
+    input.marketplaceId,input.body,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_link_carrier_account',{
+    description:'Link a third-party carrier account to Amazon Shipping v2. Use shipping_get_carrier_accounts to list existing accounts; use shipping_unlink_carrier_account to remove one. Requires marketplaceId, carrierId, carrierAccountType, carrierAccountAttributes, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      carrierId:z.string().min(1),
+      body:shippingLinkCarrierAccountBodySchema,
+      approved:z.literal(true),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping link carrier account' }
+  },input=>guardToolHandler(async () => await runtime().shipping.linkCarrierAccount(
+    input.marketplaceId,input.carrierId,input.body,input.approved,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_unlink_carrier_account',{
+    description:'Unlink a carrier account from Amazon Shipping v2. Use shipping_get_carrier_accounts to FIND the account; use shipping_link_carrier_account to connect one instead. Requires marketplaceId, carrierId, and approved=true; optional accountId and clientReferenceDetails in the body. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      carrierId:z.string().min(1),
+      body:shippingUnlinkCarrierAccountBodySchema,
+      approved:z.literal(true),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Shipping unlink carrier account' }
+  },input=>guardToolHandler(async () => await runtime().shipping.unlinkCarrierAccount(
+    input.marketplaceId,input.carrierId,input.body,input.approved,input.shippingBusinessId
+  )));
+
+  server.registerTool('shipping_get_access_points',{
+    description:'Find Amazon Shipping v2 access points (pickup/drop-off locations) near a postal code. Use this to locate nearby points before buying a label. Requires marketplaceId, accessPointTypes as a list, countryCode, and postalCode. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      accessPointTypes:z.array(z.string().min(1)).min(1),
+      countryCode:z.string().min(1),
+      postalCode:z.string().min(1),
+      shippingBusinessId:z.string().optional()
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Shipping get access points' }
+  },input=>guardToolHandler(async () => await runtime().shipping.getAccessPoints(
+    input.marketplaceId,input.accessPointTypes,input.countryCode,input.postalCode,input.shippingBusinessId
+  )));
+
+  server.registerTool('archive_supply_source',{
+    description:'CAUTION: permanently archive (delete) a Supply Source; this cannot be undone. Use update_supply_source_status to deactivate instead when you may need the source again. Requires marketplaceId, supplySourceId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      supplySourceId:z.string().min(1),
+      approved:z.literal(true)
+    }),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true, title: 'Archive supply source' }
+  },input=>guardToolHandler(async () => await runtime().supplySources.archive(
+    input.marketplaceId,input.supplySourceId,input.approved
+  )));
+
+  server.registerTool('get_fulfillment_offers',{
+    description:'Get MCF delivery offers (speed options with estimated delivery dates) for a prospective order without creating anything. Use this to compare options; use get_fulfillment_preview for cost estimates and create_fulfillment_order to buy. Requires marketplaceId and the offers body (items and origin required); body marketplaceId must match when present. Read-only.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:fulfillmentOffersBodySchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Get fulfillment offers' }
+  },input=>guardToolHandler(async () => await runtime().fulfillmentOutbound.offers(
+    input.marketplaceId,input.body
   )));
 
 }

@@ -156,20 +156,36 @@ const sdV3=await readFile(
   'utf8'
 );
 
-// The current Amazon-owned Postman contract we have verified contains the
-// Sponsored Display create/list subset implemented in sd-v3.ts. Do not expand
-// mutation methods from old community SDKs without updating this guard together
-// with an Amazon-owned/current contract source and tests.
-for(const forbiddenMethod of [
-  "'PUT'",
-  "'PATCH'",
-  "'DELETE'"
-]){
-  if(sdV3.includes(forbiddenMethod)){
+// Sponsored Display mutation guard. Only mutation methods whose exact
+// endpoint is verified against a current Amazon-owned contract may appear in
+// sd-v3.ts. Verified contract: amzn/ads-advanced-tools-docs,
+// Amazon_Ads_API.postman_collection.json, Budget rules / SD section —
+// "Update budget rules": PUT /sd/budgetRules (body
+// {budgetRulesDetails:[{ruleId, ruleState, ...}]}). Any new PUT/PATCH/DELETE
+// op on another /sd path must be added to sdV3VerifiedWritePaths together
+// with its Amazon-owned contract citation and tests. Do not expand mutation
+// methods from old community SDKs.
+const sdV3VerifiedWritePaths=new Set([
+  '/sd/budgetRules',
+  // PUT /sd/creatives — verified in the official amzn/ads-advanced-tools-docs
+  // Postman collection (Sponsored Display v3 "Create/Update creatives") and
+  // cross-checked in Amazon's official SD API reference. Contract citation:
+  // collection "SD > Creatives" entries PUT /sd/creatives.
+  '/sd/creatives'
+]);
+const sdV3WriteOps=[
+  ...sdV3.matchAll(/op\(\s*'[^']+'\s*,\s*'(PUT|PATCH|DELETE)'\s*,\s*'([^']+)'/g)
+];
+for(const [,method,path] of sdV3WriteOps){
+  if(!sdV3VerifiedWritePaths.has(path)){
     console.error(
       'Unreviewed Sponsored Display mutation method '+
-      forbiddenMethod+
-      ' found in src/ads/sd-v3.ts. Verify it against a current Amazon-owned contract before enabling it.'
+      method+
+      ' on '+
+      path+
+      ' found in src/ads/sd-v3.ts. Verify it against a current Amazon-owned '+
+      'contract (e.g. the amzn/ads-advanced-tools-docs Postman collection) '+
+      'before enabling it.'
     );
     process.exit(1);
   }

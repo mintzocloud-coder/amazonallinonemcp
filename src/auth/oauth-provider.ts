@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import type {
   OAuthClientInformationFull,
   OAuthTokenRevocationRequest,
@@ -10,7 +11,8 @@ import type {
 } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
-import type { AmazonOAuthStore, AmazonOAuthTokens } from './persistent-oauth-store.js';
+import type { AmazonOAuthStore, AmazonOAuthTokens, PendingOAuth } from './persistent-oauth-store.js';
+import type { SellerConnectionStore } from './seller-connections.js';
 
 export interface SellerCentralOAuthConfig {
   clientId:string;
@@ -23,7 +25,11 @@ export interface SellerCentralOAuthConfig {
 
 export class SellerCentralOAuthProvider implements OAuthServerProvider {
   readonly clientsStore:AmazonOAuthStore;
-  constructor(private readonly config:SellerCentralOAuthConfig,store:AmazonOAuthStore){
+  constructor(
+    private readonly config:SellerCentralOAuthConfig,
+    store:AmazonOAuthStore,
+    private readonly connections?:SellerConnectionStore
+  ){
     this.clientsStore=store;
   }
 
@@ -52,7 +58,8 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     const issued=await this.clientsStore.issue({
       clientId:client.client_id,
       scopes:r.params.scopes??[],
-      amazon:r.amazon
+      amazon:r.amazon,
+      familyId:r.familyId
     });
     return {
       access_token:issued.accessToken,
@@ -73,10 +80,17 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
       client.client_id
     );
     if(!r)throw new InvalidGrantError('Invalid refresh token');
+    // Keep the whole bearer lineage on one stable session family id. For
+    // bearer lineages issued before multi-seller support, recover the family
+    // via the seller connection list when possible.
+    const familyId=r.familyId
+      ?? await this.connections?.findFamilyBySellerId(r.amazon.sellerId??'')
+      ?? randomUUID();
     const issued=await this.clientsStore.issue({
       clientId:client.client_id,
       scopes:scopes??r.scopes,
-      amazon:r.amazon
+      amazon:r.amazon,
+      familyId
     });
     return {
       access_token:issued.accessToken,
@@ -103,6 +117,35 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     await this.clientsStore.revoke(request.token);
   }
 
+  /**
+   * Start an "add another seller account" flow for an already-authenticated
+   * login. Creates a pending OAuth tagged with the caller's session family
+   * id and redirects to Seller Central consent; the callback upserts the new
+   * seller into that family's connection list instead of issuing a bearer.
+   */
+  async beginAddAccount(input:{
+    familyId:string;
+    label?:string;
+    client:OAuthClientInformationFull;
+    scopes:string[];
+  },res:Response):Promise<void>{
+    const pending=await this.clientsStore.createPending(
+      input.client,
+      {
+        codeChallenge:'add-account',
+        redirectUri:this.config.redirectUri,
+        scopes:input.scopes
+      },
+      {action:'add_account',familyId:input.familyId,label:input.label}
+    );
+    const url=new URL(this.config.consentUrl??'https://sellercentral.amazon.com/apps/authorize/consent');
+    url.searchParams.set('application_id',this.config.applicationId);
+    url.searchParams.set('redirect_uri',this.config.redirectUri);
+    url.searchParams.set('state',pending.id);
+    url.searchParams.set('version','beta');
+    res.redirect(url.toString());
+  }
+
   async handleAmazonCallback(req:Request,res:Response):Promise<void>{
     const state=typeof req.query.state==='string'?req.query.state:undefined;
     const code=
@@ -118,10 +161,29 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
       let amazon=await this.exchangeAmazonCode(code);
       if(sellerId)amazon.sellerId=sellerId;
       amazon=await this.config.enrich(amazon);
+      const resolvedSellerId=amazon.sellerId;
+      if(!resolvedSellerId)throw new Error('Seller Central did not provide selling_partner_id');
+
+      if(pending.action==='add_account'){
+        await this.handleAddAccountCallback(pending,amazon,res);
+        return;
+      }
+
+      // Fresh login family: the bearer-bound seller becomes the family's
+      // first (primary) connection so the account tools work immediately.
+      const familyId=randomUUID();
+      if(this.connections){
+        await this.connections.upsertConnection(familyId,{
+          sellerId:resolvedSellerId,
+          refreshToken:amazon.refreshToken,
+          marketplaceIds:amazon.marketplaceIds??[]
+        });
+      }
       const internalCode=await this.clientsStore.createCode({
         client:pending.client,
         params:pending.params,
-        amazon
+        amazon,
+        familyId
       });
       const target=new URL(pending.params.redirectUri);
       target.searchParams.set('code',internalCode);
@@ -132,8 +194,32 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     }
   }
 
-  private async exchangeAmazonCode(code:string):Promise<AmazonOAuthTokens>{
-    const body=new URLSearchParams({
+  private async handleAddAccountCallback(
+    pending:PendingOAuth,
+    amazon:AmazonOAuthTokens,
+    res:Response
+  ):Promise<void>{
+    const familyId=pending.familyId;
+    const sellerId=amazon.sellerId;
+    if(!familyId||!sellerId||!this.connections){
+      res.status(400).send('OAuth session expired');
+      return;
+    }
+    const connection=await this.connections.upsertConnection(familyId,{
+      sellerId,
+      refreshToken:amazon.refreshToken,
+      marketplaceIds:amazon.marketplaceIds??[],
+      label:pending.label
+    });
+    res.status(200).type('html').send(
+      '<!doctype html><html><head><meta charset="utf-8">'+
+      '<title>Seller account connected</title></head><body>'+
+      `<h1>Seller account ${escapeHtml(connection.label)} connected.</h1>`+
+      '<p>You can close this window.</p></body></html>'
+    );
+  }
+
+  private async exchangeAmazonCode(code:string):Promise<AmazonOAuthTokens>{    const body=new URLSearchParams({
       grant_type:'authorization_code',
       code,
       redirect_uri:this.config.redirectUri,
@@ -158,4 +244,10 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
       scope:data.scope
     };
   }
+}
+
+function escapeHtml(value:string):string{
+  return value.replace(/[&<>"']/g,c=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c] as string));
 }

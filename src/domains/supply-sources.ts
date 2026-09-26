@@ -11,6 +11,7 @@ const GET=op('getSupplySource','GET','/supplySources/2020-07-01/supplySources/{i
 const CREATE=op('createSupplySource','POST','/supplySources/2020-07-01/supplySources','high-risk-write');
 const UPDATE=op('updateSupplySource','PUT','/supplySources/2020-07-01/supplySources/{id}','high-risk-write');
 const STATUS=op('updateSupplySourceStatus','PUT','/supplySources/2020-07-01/supplySources/{id}/status','high-risk-write');
+const ARCHIVE=op('archiveSupplySource','DELETE','/supplySources/2020-07-01/supplySources/{id}','high-risk-write');
 
 export class SupplySourcesService {
   constructor(private readonly client:AmazonClient) {}
@@ -75,6 +76,31 @@ export class SupplySourcesService {
     return {
       result,
       ...verificationEvidence(readBack,mismatches)
+    };
+  }
+
+  async archive(
+    marketplaceId:string,
+    id:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({risk:'high-risk-write',approved});
+    const result=await this.client.request(
+      {...ARCHIVE,path:ARCHIVE.path.replace('{id}',encodeURIComponent(id))},
+      marketplaceId
+    );
+
+    // Archival is irreversible and Amazon exposes no "archived" read state
+    // to confirm the postcondition, so verification stays pending after a
+    // successful DELETE.
+    return {
+      result,
+      verified:false,
+      verificationStatus:'pending' as const,
+      readBack:result,
+      mismatches:[
+        'Supply Source archival is irreversible; verify by listing supply sources and confirming the archived ID no longer appears'
+      ]
     };
   }
 }

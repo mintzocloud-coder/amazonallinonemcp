@@ -77,6 +77,56 @@ const OPS={
     'getCarrierAccounts',
     'PUT',
     '/shipping/v2/carrierAccounts'
+  ),
+  createClaim:op(
+    'createClaim',
+    'POST',
+    '/shipping/v2/claims',
+    'high-risk-write'
+  ),
+  ndrFeedback:op(
+    'submitNdrFeedback',
+    'POST',
+    '/shipping/v2/ndrFeedback',
+    'high-risk-write'
+  ),
+  collectionForm:op(
+    'generateCollectionForm',
+    'POST',
+    '/shipping/v2/collectionForms',
+    'high-risk-write'
+  ),
+  collectionFormHistory:op(
+    'getCollectionFormHistory',
+    'PUT',
+    '/shipping/v2/collectionForms/history'
+  ),
+  collectionFormGet:op(
+    'getCollectionForm',
+    'GET',
+    '/shipping/v2/collectionForms/{collectionFormId}'
+  ),
+  unmanifestedShipments:op(
+    'getUnmanifestedShipments',
+    'PUT',
+    '/shipping/v2/unmanifestedShipments'
+  ),
+  linkCarrierAccount:op(
+    'linkCarrierAccount',
+    'POST',
+    '/shipping/v2/carrierAccounts/{carrierId}',
+    'high-risk-write'
+  ),
+  unlinkCarrierAccount:op(
+    'unlinkCarrierAccount',
+    'PUT',
+    '/shipping/v2/carrierAccounts/{carrierId}/unlink',
+    'high-risk-write'
+  ),
+  accessPoints:op(
+    'getAccessPoints',
+    'GET',
+    '/shipping/v2/accessPoints'
   )
 } as const;
 
@@ -466,6 +516,311 @@ export class ShippingV2Service {
       marketplaceId,
       {
         body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+  }
+
+  async createClaim(
+    marketplaceId:string,
+    body:unknown,
+    approved=false,
+    shippingBusinessId?:string
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.client.request<{
+      claimId?:string;
+    }>(
+      OPS.createClaim,
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+
+    const mismatches:string[]=[];
+
+    if(!result.claimId){
+      mismatches.push(
+        '$.claimId: missing created claim ID'
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        result,
+        mismatches
+      )
+    };
+  }
+
+  async submitNdrFeedback(
+    marketplaceId:string,
+    body:unknown,
+    approved=false,
+    shippingBusinessId?:string
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.client.request(
+      OPS.ndrFeedback,
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+
+    // submitNdrFeedback returns 204 with no response body, so a 2xx proves
+    // acceptance of the feedback, not the eventual delivery outcome.
+    return {
+      result,
+      verified:false,
+      verificationStatus:'pending' as const,
+      readBack:result,
+      mismatches:[
+        'Amazon Shipping v2 submitNdrFeedback returns 204 with no body; there is no authoritative read operation to verify the eventual NDR outcome'
+      ]
+    };
+  }
+
+  async generateCollectionForm(
+    marketplaceId:string,
+    body:unknown,
+    approved=false,
+    shippingBusinessId?:string,
+    idempotencyKey:string=randomUUID()
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.client.request<{
+      collectionsFormDocument?:unknown;
+    }>(
+      OPS.collectionForm,
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId,
+          {
+            'x-amzn-IdempotencyKey':
+              idempotencyKey
+          }
+        )
+      }
+    );
+
+    const mismatches:string[]=[];
+
+    if(result.collectionsFormDocument===undefined){
+      mismatches.push(
+        '$.collectionsFormDocument: missing generated collection form document'
+      );
+    }
+
+    return {
+      result,
+      idempotencyKey,
+      ...verificationEvidence(
+        result,
+        mismatches
+      )
+    };
+  }
+
+  getCollectionFormHistory(
+    marketplaceId:string,
+    body:unknown,
+    shippingBusinessId?:string
+  ) {
+    return this.client.request(
+      OPS.collectionFormHistory,
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+  }
+
+  getCollectionForm(
+    marketplaceId:string,
+    collectionFormId:string,
+    shippingBusinessId?:string
+  ) {
+    const path=OPS.collectionFormGet.path.replace(
+      '{collectionFormId}',
+      encodeURIComponent(collectionFormId)
+    );
+
+    return this.client.request(
+      {
+        ...OPS.collectionFormGet,
+        path
+      },
+      marketplaceId,
+      {
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+  }
+
+  getUnmanifestedShipments(
+    marketplaceId:string,
+    body:unknown,
+    shippingBusinessId?:string
+  ) {
+    return this.client.request(
+      OPS.unmanifestedShipments,
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+  }
+
+  async linkCarrierAccount(
+    marketplaceId:string,
+    carrierId:string,
+    body:unknown,
+    approved=false,
+    shippingBusinessId?:string
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const path=OPS.linkCarrierAccount.path.replace(
+      '{carrierId}',
+      encodeURIComponent(carrierId)
+    );
+
+    const result=await this.client.request<{
+      accountId?:string;
+      registrationStatus?:string;
+    }>(
+      {
+        ...OPS.linkCarrierAccount,
+        path
+      },
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+
+    const mismatches:string[]=[];
+
+    if(!result.accountId){
+      mismatches.push(
+        '$.accountId: missing linked carrier account ID'
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        result,
+        mismatches
+      )
+    };
+  }
+
+  async unlinkCarrierAccount(
+    marketplaceId:string,
+    carrierId:string,
+    body:unknown,
+    approved=false,
+    shippingBusinessId?:string
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const path=OPS.unlinkCarrierAccount.path.replace(
+      '{carrierId}',
+      encodeURIComponent(carrierId)
+    );
+
+    const result=await this.client.request<{
+      isUnlinked?:boolean;
+    }>(
+      {
+        ...OPS.unlinkCarrierAccount,
+        path
+      },
+      marketplaceId,
+      {
+        body,
+        headers:this.headers(
+          shippingBusinessId
+        )
+      }
+    );
+
+    const mismatches:string[]=[];
+
+    if(result.isUnlinked!==true){
+      mismatches.push(
+        '$.isUnlinked: carrier account unlink not confirmed'
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        result,
+        mismatches
+      )
+    };
+  }
+
+  getAccessPoints(
+    marketplaceId:string,
+    accessPointTypes:string[],
+    countryCode:string,
+    postalCode:string,
+    shippingBusinessId?:string
+  ) {
+    return this.client.request(
+      OPS.accessPoints,
+      marketplaceId,
+      {
+        query:{
+          accessPointTypes:accessPointTypes.join(','),
+          countryCode,
+          postalCode
+        },
         headers:this.headers(
           shippingBusinessId
         )

@@ -29,7 +29,8 @@ export type IncludedOrderData =
   | 'CANCELLATION'
   | 'PACKAGES'
   | 'TAX'
-  | 'PAYMENT';
+  | 'PAYMENT'
+  | 'FULFILLMENT_ORDERS';
 
 export class OrdersV2026 {
   constructor(private readonly client: AmazonClient) {}
@@ -42,6 +43,8 @@ export class OrdersV2026 {
     paginationToken?: string;
     maxResultsPerPage?: number;
     includedData?: IncludedOrderData[];
+    fulfillmentStatuses?: string[];
+    fulfilledBy?: string[];
   }) {
     return this.client.request(SEARCH, marketplaceId, {
       query: {
@@ -52,7 +55,9 @@ export class OrdersV2026 {
         lastUpdatedBefore: input.lastUpdatedBefore,
         paginationToken: input.paginationToken,
         maxResultsPerPage: input.maxResultsPerPage,
-        includedData: input.includedData?.join(',')
+        includedData: input.includedData?.join(','),
+        fulfillmentStatuses: input.fulfillmentStatuses?.join(','),
+        fulfilledBy: input.fulfilledBy?.join(',')
       }
     });
   }

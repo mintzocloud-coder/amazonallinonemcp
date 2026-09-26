@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
+// v2026-07-04 money shape: {currencyCode, amount} (was {currencyCode, value})
 const money=z.object({
   currencyCode:z.string().length(3),
-  value:z.string().min(1)
+  amount:z.string().min(1)
 }).strict();
 
 const address=z.object({
@@ -15,61 +16,13 @@ const address=z.object({
   stateOrRegion:z.string().optional(),
   postalCode:z.string().min(1),
   countryCode:z.string().length(2),
-  phone:z.string().optional()
+  phone:z.string().optional(),
+  email:z.string().email().optional()
 }).strict();
 
-const shippingSpeed=z.enum([
-  'Standard',
-  'Expedited',
-  'Priority',
-  'ScheduledDelivery'
-]);
-
-const featureSettings=z.object({
-  featureName:z.string().min(1).optional(),
-  featureFulfillmentPolicy:z.enum([
-    'Required',
-    'NotRequired'
-  ]).optional()
-}).strict();
-
-const previewItem=z.object({
-  sellerSku:z.string().min(1).max(50),
-  quantity:z.number().int().min(1),
-  perUnitDeclaredValue:money.optional(),
-  sellerFulfillmentOrderItemId:z.string().min(1).max(50)
-}).strict();
-
-const createItem=z.object({
-  sellerSku:z.string().min(1).max(50),
-  sellerFulfillmentOrderItemId:z.string().min(1).max(50),
-  quantity:z.number().int().min(1),
-  giftMessage:z.string().max(512).optional(),
-  displayableComment:z.string().max(250).optional(),
-  fulfillmentNetworkSku:z.string().optional(),
-  perUnitDeclaredValue:money.optional(),
-  perUnitPrice:money.optional(),
-  perUnitTax:money.optional()
-}).strict();
-
-const updateItem=z.object({
-  sellerSku:z.string().optional(),
-  sellerFulfillmentOrderItemId:z.string().min(1).max(50),
-  quantity:z.number().int().min(1),
-  giftMessage:z.string().max(512).optional(),
-  displayableComment:z.string().max(250).optional(),
-  fulfillmentNetworkSku:z.string().optional(),
-  orderItemDisposition:z.string().optional(),
-  perUnitDeclaredValue:money.optional(),
-  perUnitPrice:money.optional(),
-  perUnitTax:money.optional()
-}).strict();
-
-const deliveryWindow=z.object({
-  startDate:z.string().datetime(),
-  endDate:z.string().datetime()
-}).strict();
-
+// Carried over from v2020-07-01 deliveryPreferences.dropOffLocation; the
+// migration guide maps it to destination.dropOffLocation without re-documenting
+// the shape, so the legacy values are kept as-is.
 const dropOffLocation=z.object({
   type:z.enum([
     'FRONT_DOOR',
@@ -84,85 +37,85 @@ const dropOffLocation=z.object({
   attributes:z.record(z.string()).optional()
 }).strict();
 
-const deliveryPreferences=z.object({
-  deliveryInstructions:z.string().max(250).optional(),
+const fulfillmentServiceLevel=z.object({
+  // Documented values include STANDARD and EXPEDITED; kept open so new
+  // service tiers Amazon adds later are not rejected.
+  serviceTiers:z.array(z.string().min(1)).min(1)
+}).strict();
+
+const fulfillmentServices=z.object({
+  packaging:z.object({
+    // Documented option: UNBRANDED
+    packagingOption:z.string().min(1)
+  }).strict().optional()
+}).strict();
+
+const fulfillmentConfiguration=z.object({
+  serviceLevel:fulfillmentServiceLevel.optional(),
+  action:z.enum(['SHIP','HOLD']).optional(),
+  // Documented policy: FILL_ALL_AVAILABLE; kept open for other policies.
+  policy:z.string().min(1).optional(),
+  services:fulfillmentServices.optional()
+}).strict();
+
+const destination=z.object({
+  deliveryAddress:address,
+  deliveryNotes:z.string().max(250).optional(),
   dropOffLocation:dropOffLocation.optional()
 }).strict();
 
-const codSettings=z.object({
-  isCodRequired:z.boolean(),
-  codCharge:money.optional(),
-  codChargeTax:money.optional(),
-  shippingCharge:money.optional(),
-  shippingChargeTax:money.optional()
+const origin=z.object({
+  countryCode:z.string().length(2)
 }).strict();
 
-const paymentInformation=z.object({
-  paymentTransactionId:z.string().min(1),
-  paymentMode:z.string().min(1),
-  paymentDate:z.string().datetime()
+const productIdentifier=z.object({
+  amazonSku:z.string().min(1)
+}).strict();
+
+const lineItemAmount=z.object({
+  unit:z.string().min(1),
+  value:z.string().min(1)
+}).strict();
+
+const lineItemBase=z.object({
+  lineItemId:z.string().min(1).max(50),
+  product:z.object({
+    productIdentifier,
+    perUnitDeclaredValue:money.optional()
+  }).strict(),
+  amount:lineItemAmount
+}).strict();
+
+const previewLineItem=z.object({
+  product:z.object({
+    productIdentifier,
+    perUnitDeclaredValue:money.optional()
+  }).strict(),
+  amount:lineItemAmount
 }).strict();
 
 export const fulfillmentPreviewBodySchema=z.object({
-  marketplaceId:z.string().min(1).optional(),
-  address,
-  items:z.array(previewItem).min(1).max(100),
-  shippingSpeedCategories:z.array(shippingSpeed).optional(),
-  includeCODFulfillmentPreview:z.boolean().optional(),
-  includeDeliveryWindows:z.boolean().optional(),
-  featureConstraints:z.array(featureSettings).optional()
+  channel:z.string().min(1).optional(),
+  fulfillmentConfiguration:fulfillmentConfiguration.optional(),
+  destination:z.object({
+    deliveryAddress:address
+  }).strict(),
+  origin,
+  excludeEstimatedFees:z.boolean().optional(),
+  lineItems:z.array(previewLineItem).min(1).max(100)
 }).strict();
 
 export const createFulfillmentOrderBodySchema=z.object({
-  marketplaceId:z.string().min(1).optional(),
-  sellerFulfillmentOrderId:z.string().min(1).max(40),
-  displayableOrderId:z.string().min(1).max(40),
-  displayableOrderDate:z.string().datetime(),
-  displayableOrderComment:z.string().max(750),
-  shippingSpeedCategory:shippingSpeed,
-  deliveryWindow:deliveryWindow.optional(),
-  destinationAddress:address,
-  deliveryPreferences:deliveryPreferences.optional(),
-  fulfillmentAction:z.enum(['Ship','Hold']).optional(),
-  fulfillmentPolicy:z.enum([
-    'FillOrKill',
-    'FillAll',
-    'FillAllAvailable'
-  ]).optional(),
-  codSettings:codSettings.optional(),
-  shipFromCountryCode:z.string().length(2).optional(),
-  notificationEmails:z.array(
-    z.string().email().max(64)
-  ).optional(),
-  featureConstraints:z.array(featureSettings).optional(),
-  items:z.array(createItem).min(1).max(100),
-  paymentInformation:z.array(paymentInformation).optional()
+  orderId:z.string().min(1).max(40),
+  channel:z.string().min(1).optional(),
+  fulfillmentConfiguration:fulfillmentConfiguration.optional(),
+  destination,
+  origin,
+  lineItems:z.array(lineItemBase).min(1).max(100)
 }).strict();
 
-export const updateFulfillmentOrderBodySchema=z.object({
-  marketplaceId:z.string().min(1).optional(),
-  displayableOrderId:z.string().max(40).optional(),
-  displayableOrderDate:z.string().datetime().optional(),
-  displayableOrderComment:z.string().max(750).optional(),
-  shippingSpeedCategory:shippingSpeed.optional(),
-  destinationAddress:address.optional(),
-  fulfillmentAction:z.enum(['Ship','Hold']).optional(),
-  fulfillmentPolicy:z.enum([
-    'FillOrKill',
-    'FillAll',
-    'FillAllAvailable'
-  ]).optional(),
-  shipFromCountryCode:z.string().length(2).optional(),
-  notificationEmails:z.array(
-    z.string().email().max(64)
-  ).optional(),
-  featureConstraints:z.array(featureSettings).optional(),
-  items:z.array(updateItem).optional()
-}).strict().refine(
-  value=>Object.values(value).some(v=>v!==undefined),
-  {message:'At least one fulfillment-order field must be provided'}
-);
-
+// v2026-07-04 legacy operation (createFulfillmentReturn is deprecated with no
+// replacement); the v2020-07-01 body shape is kept unchanged.
 export const createFulfillmentReturnBodySchema=z.object({
   items:z.array(
     z.object({
