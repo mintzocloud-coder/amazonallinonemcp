@@ -13,6 +13,9 @@ import { PersistentOAuthStore, type AmazonOAuthTokens } from '../auth/persistent
 import { SellerCentralOAuthProvider } from '../auth/oauth-provider.js';
 import { endpointForMarketplace } from '../core/marketplaces.js';
 import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../security/approval.js';
+import { AdsSessionStore } from '../ads/store.js';
+import { AdsOAuthController } from '../ads/oauth.js';
+import { withAdsSession, type AdsRegion } from '../ads/context.js';
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
 
@@ -82,9 +85,14 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   const appConfig=appConfigFromEnv(env);
   const redirectUri=env.LWA_REDIRECT_URI || new URL('/oauth/amazon/callback',publicUrl.origin).href;
+  const key=encryptionKey(env);
   const store=await PersistentOAuthStore.open(
     env.OAUTH_STORE_PATH || '.data/oauth-store.enc',
-    encryptionKey(env)
+    key
+  );
+  const adsStore=await AdsSessionStore.open(
+    env.ADS_STORE_PATH || '.data/ads-store.enc',
+    key
   );
   const approvalAuthority=env.OWNER_APPROVAL_SECRET
     ? new ApprovalAuthority(
@@ -92,6 +100,16 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         env.APPROVAL_REPLAY_PATH || '.data/approval-replay.json'
       )
     : undefined;
+
+  const adsRedirectUri=
+    env.ADS_LWA_REDIRECT_URI ||
+    new URL('/oauth/ads/callback',publicUrl.origin).href;
+  const adsOAuth=new AdsOAuthController({
+    clientId:env.ADS_LWA_CLIENT_ID || appConfig.clientId,
+    clientSecret:env.ADS_LWA_CLIENT_SECRET || appConfig.clientSecret,
+    redirectUri:adsRedirectUri,
+    authorizeUrl:env.ADS_OAUTH_AUTHORIZE_URL
+  },adsStore);
 
   const provider=new SellerCentralOAuthProvider({
     clientId:appConfig.clientId,
@@ -134,6 +152,10 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     void provider.handleAmazonCallback(req,res);
   });
 
+  app.get(new URL(adsRedirectUri).pathname,(req,res)=>{
+    void adsOAuth.callback(req,res);
+  });
+
   app.post('/admin/approvals',(req,res)=>{
     const adminToken=env.OWNER_ADMIN_TOKEN;
     if(!adminToken||!approvalAuthority){
@@ -169,6 +191,45 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     requiredScopes:[],
     resourceMetadataUrl:getOAuthProtectedResourceMetadataUrl(mcpUrl)
   });
+  app.get('/ads/link',auth,(req,res)=>{
+    void (async()=>{
+      const authInfo=req.auth as AuthInfo|undefined;
+      if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
+      const record=store.getAccess(authInfo.token);
+      const sellerId=record?.amazon.sellerId;
+      if(!sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
+
+      const rawRegion=typeof req.query.region==='string'
+        ? req.query.region
+        : (env.ADS_DEFAULT_REGION || 'na');
+      if(!['na','eu','fe'].includes(rawRegion)){
+        res.status(400).json({error:'region_must_be_na_eu_or_fe'});
+        return;
+      }
+      await adsOAuth.begin(sellerId,rawRegion as AdsRegion,res);
+    })().catch(error=>{
+      if(!res.headersSent)res.status(500).json({
+        error:error instanceof Error?error.message:String(error)
+      });
+    });
+  });
+
+  app.delete('/ads/link',auth,(req,res)=>{
+    void (async()=>{
+      const authInfo=req.auth as AuthInfo|undefined;
+      if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
+      const record=store.getAccess(authInfo.token);
+      const sellerId=record?.amazon.sellerId;
+      if(!sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
+      await adsStore.unlinkSeller(sellerId);
+      res.json({unlinked:true,sellerId});
+    })().catch(error=>{
+      if(!res.headersSent)res.status(500).json({
+        error:error instanceof Error?error.message:String(error)
+      });
+    });
+  });
+
 
   const sessionHandler=(handler:(req:Request,res:Response)=>Promise<void>)=>
     (req:Request,res:Response):void=>{
@@ -185,7 +246,8 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         };
         const meta=toolCallMetadata(req.body);
         const approvalHeader=req.headers['x-owner-approval-token'];
-        await withAmazonSession(amazonSession,async()=>{
+        const adsSession=await adsStore.getSeller(amazonSession.sellerId);
+        const invoke=async():Promise<void>=>{
           if(typeof approvalHeader==='string'&&meta.toolName){
             if(!approvalAuthority)throw new Error('Approval authority is not configured');
             const grant=await approvalAuthority.verifyAndConsume(approvalHeader,{
@@ -197,6 +259,14 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
             return;
           }
           await handler(req,res);
+        };
+
+        await withAmazonSession(amazonSession,async()=>{
+          if(adsSession){
+            await withAdsSession(adsSession,invoke);
+            return;
+          }
+          await invoke();
         });
       })().catch(error=>{
         if(!res.headersSent)res.status(500).json({
