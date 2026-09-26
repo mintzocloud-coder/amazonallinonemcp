@@ -19,7 +19,7 @@ import { withAdsSession, type AdsRegion } from '../ads/context.js';
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
 
-function toolCallMetadata(body:unknown):{toolName?:string;marketplaceId?:string}{
+function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string}{
   if(!body||typeof body!=='object')return {};
   const root=body as Record<string,unknown>;
   if(root.method!=='tools/call')return {};
@@ -28,12 +28,17 @@ function toolCallMetadata(body:unknown):{toolName?:string;marketplaceId?:string}
   const p=params as Record<string,unknown>;
   const toolName=typeof p.name==='string'?p.name:undefined;
   const args=p.arguments;
-  let marketplaceId: string|undefined;
+  let scopeId: string|undefined;
   if(args&&typeof args==='object'){
-    const value=(args as Record<string,unknown>).marketplaceId;
-    if(typeof value==='string')marketplaceId=value;
+    const values=args as Record<string,unknown>;
+    const value=
+      values.marketplaceId ??
+      values.profileId ??
+      values.advertiserAccountId;
+    if(typeof value==='string')scopeId=value;
+    if(typeof value==='number')scopeId=String(value);
   }
-  return {toolName,marketplaceId};
+  return {toolName,scopeId};
 }
 
 function bearerMatches(req:Request,expected:string):boolean{
@@ -169,19 +174,23 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     const body=(req.body??{}) as Record<string,unknown>;
     const toolName=typeof body.toolName==='string'?body.toolName:undefined;
     const sellerId=typeof body.sellerId==='string'?body.sellerId:undefined;
-    const marketplaceId=typeof body.marketplaceId==='string'?body.marketplaceId:undefined;
+    const scopeId=
+      typeof body.scopeId==='string'
+        ? body.scopeId
+        : (typeof body.marketplaceId==='string' ? body.marketplaceId : undefined);
     const expiresInSeconds=typeof body.expiresInSeconds==='number'?body.expiresInSeconds:undefined;
     if(!toolName||!sellerId){
       res.status(400).json({error:'toolName_and_sellerId_required'});
       return;
     }
-    const issued=approvalAuthority.issue({toolName,sellerId,marketplaceId,expiresInSeconds});
+    const issued=approvalAuthority.issue({toolName,sellerId,scopeId,expiresInSeconds});
     res.json({
       approvalToken:issued.token,
       approvalId:issued.grant.approvalId,
       expiresAt:new Date(issued.grant.expiresAt*1000).toISOString(),
       toolName:issued.grant.toolName,
       sellerId:issued.grant.sellerId,
+      scopeId:issued.grant.scopeId,
       marketplaceId:issued.grant.marketplaceId
     });
   });
@@ -253,7 +262,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
             const grant=await approvalAuthority.verifyAndConsume(approvalHeader,{
               toolName:meta.toolName,
               sellerId:amazonSession.sellerId,
-              marketplaceId:meta.marketplaceId
+              scopeId:meta.scopeId
             });
             await withApprovalGrant(grant,()=>handler(req,res));
             return;
