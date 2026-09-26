@@ -4,6 +4,7 @@ import { AdsClient } from './client.js';
 import { requireAdsSession, type AdsSession } from './context.js';
 import { AdsTokenManager } from './token-manager.js';
 import { SponsoredProductsReadService } from './sp-read.js';
+import { AdsOfficialMcpClient } from './official-mcp.js';
 
 export interface AdsAppConfig {
   clientId: string;
@@ -61,7 +62,12 @@ export function createAdsRuntimeForSession(
   return {
     session,
     client,
-    sponsoredProducts: new SponsoredProductsReadService(client)
+    sponsoredProducts: new SponsoredProductsReadService(client),
+    officialMcp: new AdsOfficialMcpClient(
+      tokenManager,
+      app.clientId,
+      session.profiles
+    )
   };
 }
 
