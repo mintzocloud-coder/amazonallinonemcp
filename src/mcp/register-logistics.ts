@@ -207,9 +207,22 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().merchantFulfillment.createShipment(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('get_merchant_fulfillment_shipment',{
-    description:'Get Merchant Fulfillment shipment metadata. Restricted PII is not surfaced without internal RDT handling.',
+    description:'Get Merchant Fulfillment shipment details using an internal short-lived RDT. Raw RDT and PII are never exposed.',
     inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)})
-  },async input=>toolResult(await runtime().merchantFulfillment.getShipment(input.marketplaceId,input.shipmentId)));
+  },async input=>{
+    const rt=runtime();
+    const path=`/mfn/v0/shipments/${encodeURIComponent(input.shipmentId)}`;
+    const rdt=await rt.restrictedDataTokens.create(input.marketplaceId,[{
+      method:'GET',
+      path
+    }]);
+    const shipment=await rt.merchantFulfillment.getShipment(
+      input.marketplaceId,
+      input.shipmentId,
+      rdt.restrictedDataToken
+    );
+    return toolResult(shipment);
+  });
 
   server.registerTool('cancel_merchant_fulfillment_shipment',{
     description:'Cancel a Merchant Fulfillment shipment. Requires approved=true.',
