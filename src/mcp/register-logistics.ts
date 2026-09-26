@@ -51,9 +51,15 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.setPackingInformation(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
 
   server.registerTool('generate_inbound_packing_options',{
-    description:'Generate FBA inbound packing options.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.generatePackingOptions(input.marketplaceId,input.inboundPlanId,input.body)));
+    description:'Generate FBA inbound packing options and return immediate async operation-status evidence.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.generatePackingOptions(
+    input.marketplaceId,
+    input.inboundPlanId
+  )));
 
   server.registerTool('list_inbound_packing_options',{
     description:'List generated FBA inbound packing options.',
@@ -66,9 +72,17 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.confirmPackingOption(input.marketplaceId,input.inboundPlanId,input.packingOptionId,input.approved)));
 
   server.registerTool('generate_inbound_placement_options',{
-    description:'Generate FBA inbound placement options.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.generatePlacementOptions(input.marketplaceId,input.inboundPlanId,input.body)));
+    description:'Generate FBA inbound placement options and return immediate async operation-status evidence.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      body:z.unknown()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.generatePlacementOptions(
+    input.marketplaceId,
+    input.inboundPlanId,
+    input.body
+  )));
 
   server.registerTool('list_inbound_placement_options',{
     description:'List FBA inbound placement options.',
@@ -81,9 +95,17 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.confirmPlacementOption(input.marketplaceId,input.inboundPlanId,input.placementOptionId,input.approved)));
 
   server.registerTool('generate_inbound_transportation_options',{
-    description:'Generate FBA inbound transportation options.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown().optional()})
-  },async input=>toolResult(await runtime().fbaInbound.generateTransportationOptions(input.marketplaceId,input.inboundPlanId,input.body)));
+    description:'Generate FBA inbound transportation options and return immediate async operation-status evidence.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      body:z.unknown()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.generateTransportationOptions(
+    input.marketplaceId,
+    input.inboundPlanId,
+    input.body
+  )));
 
   server.registerTool('list_inbound_transportation_options',{
     description:'List FBA inbound transportation options for a shipment.',
@@ -125,11 +147,17 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.updateShipmentTrackingDetails(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved)));
 
   server.registerTool('generate_inbound_delivery_window_options',{
-    description:'Generate inbound delivery-window options.',
+    description:'Generate inbound delivery-window options and return immediate async operation-status evidence.',
     inputSchema:z.object({
-      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown().optional()
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1)
     })
-  },async input=>toolResult(await runtime().fbaInbound.generateDeliveryWindowOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body)));
+  },async input=>toolResult(await runtime().fbaInbound.generateDeliveryWindowOptions(
+    input.marketplaceId,
+    input.inboundPlanId,
+    input.shipmentId
+  )));
 
   server.registerTool('list_inbound_delivery_window_options',{
     description:'List inbound delivery-window options.',
