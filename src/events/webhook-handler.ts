@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { NotificationEventRecord } from './store.js';
 import type { NotificationHandler } from './processor.js';
+import { redact } from '../core/redaction.js';
 
 export interface NotificationWebhookConfig {
   url:string;
@@ -30,7 +31,7 @@ export function createNotificationWebhookHandler(
       notificationVersion:record.event.notificationVersion,
       payloadVersion:record.event.payloadVersion,
       eventTime:record.event.eventTime,
-      payload:record.event.payload,
+      payload:redact(record.event.payload),
       receivedAt:record.receivedAt,
       attempt:record.attempts+1
     });
