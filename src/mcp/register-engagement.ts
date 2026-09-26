@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
 import { toolResult } from './result.js';
+import { aplusContentDocumentBodySchema } from './schemas/aplus.js';
 import {
   replenishmentOfferMetricsBodySchema,
   replenishmentPartnerMetricsBodySchema
@@ -46,7 +47,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
 
   server.registerTool('create_aplus_content',{
     description:'Create A+ Content document. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:aplusContentDocumentBodySchema,approved:z.literal(true)})
   },async input=>toolResult(await runtime().aplus.create(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('create_data_kiosk_query',{
@@ -244,7 +245,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       contentReferenceKey:z.string().min(1),
-      body:z.unknown(),
+      body:aplusContentDocumentBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().aplus.update(
