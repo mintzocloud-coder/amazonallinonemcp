@@ -109,7 +109,7 @@ function assertNoErrors(
 
 function createdResource(
   response:MultiStatus,
-  field:'campaign'|'adGroup'|'target',
+  field:'campaign'|'adGroup'|'ad'|'target',
   label:string
 ):Record<string,unknown> {
   assertNoErrors(response,label);
