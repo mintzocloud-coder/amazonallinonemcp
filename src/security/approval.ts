@@ -1,0 +1,161 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+export interface ApprovalGrant {
+  approvalId: string;
+  toolName: string;
+  sellerId: string;
+  marketplaceId?: string;
+  expiresAt: number;
+}
+
+interface ApprovalPayload {
+  jti: string;
+  toolName: string;
+  sellerId: string;
+  marketplaceId?: string;
+  iat: number;
+  exp: number;
+}
+
+interface ReplaySnapshot {
+  used: Record<string, number>;
+}
+
+const approvalContext = new AsyncLocalStorage<ApprovalGrant>();
+
+export function withApprovalGrant<T>(grant: ApprovalGrant, fn: () => T): T {
+  return approvalContext.run(grant, fn);
+}
+
+export function currentApprovalGrant(): ApprovalGrant | undefined {
+  return approvalContext.getStore();
+}
+
+class ApprovalReplayStore {
+  private loaded = false;
+  private state: ReplaySnapshot = { used: {} };
+  private writeChain: Promise<void> = Promise.resolve();
+
+  constructor(private readonly filePath: string) {}
+
+  async consume(jti: string, exp: number): Promise<void> {
+    await this.load();
+    this.prune();
+    if (this.state.used[jti]) throw new Error('Approval token already used');
+    this.state.used[jti] = exp;
+    await this.flush();
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded) return;
+    this.loaded = true;
+    try {
+      const raw = await readFile(this.filePath, 'utf8');
+      this.state = JSON.parse(raw) as ReplaySnapshot;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+
+  private prune(): void {
+    const now = Math.floor(Date.now() / 1000);
+    for (const [jti, exp] of Object.entries(this.state.used)) {
+      if (exp <= now) delete this.state.used[jti];
+    }
+  }
+
+  private flush(): Promise<void> {
+    this.writeChain = this.writeChain.then(async () => {
+      await mkdir(dirname(this.filePath), { recursive: true });
+      const temp = `${this.filePath}.tmp`;
+      await writeFile(temp, JSON.stringify(this.state), { encoding: 'utf8', mode: 0o600 });
+      await rename(temp, this.filePath);
+    });
+    return this.writeChain;
+  }
+}
+
+export class ApprovalAuthority {
+  private readonly replay: ApprovalReplayStore;
+
+  constructor(
+    private readonly secret: Buffer,
+    replayPath: string
+  ) {
+    if (secret.length < 32) throw new Error('OWNER_APPROVAL_SECRET must be at least 32 bytes');
+    this.replay = new ApprovalReplayStore(replayPath);
+  }
+
+  issue(input: {
+    toolName: string;
+    sellerId: string;
+    marketplaceId?: string;
+    expiresInSeconds?: number;
+  }): { token: string; grant: ApprovalGrant } {
+    const now = Math.floor(Date.now() / 1000);
+    const ttl = Math.min(Math.max(input.expiresInSeconds ?? 300, 30), 900);
+    const payload: ApprovalPayload = {
+      jti: randomUUID(),
+      toolName: input.toolName,
+      sellerId: input.sellerId,
+      marketplaceId: input.marketplaceId,
+      iat: now,
+      exp: now + ttl
+    };
+    const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = this.sign(encoded);
+    return {
+      token: `${encoded}.${signature}`,
+      grant: this.toGrant(payload)
+    };
+  }
+
+  async verifyAndConsume(
+    token: string,
+    expected: { toolName: string; sellerId: string; marketplaceId?: string }
+  ): Promise<ApprovalGrant> {
+    const [encoded, signature, extra] = token.split('.');
+    if (!encoded || !signature || extra) throw new Error('Malformed approval token');
+
+    const expectedSignature = this.sign(encoded);
+    const a = Buffer.from(signature, 'base64url');
+    const b = Buffer.from(expectedSignature, 'base64url');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new Error('Invalid approval signature');
+
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as ApprovalPayload;
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp <= now) throw new Error('Approval token expired');
+    if (payload.toolName !== expected.toolName) throw new Error('Approval tool scope mismatch');
+    if (payload.sellerId !== expected.sellerId) throw new Error('Approval seller scope mismatch');
+    if (payload.marketplaceId && payload.marketplaceId !== expected.marketplaceId) {
+      throw new Error('Approval marketplace scope mismatch');
+    }
+
+    await this.replay.consume(payload.jti, payload.exp);
+    return this.toGrant(payload);
+  }
+
+  private sign(encodedPayload: string): string {
+    return createHmac('sha256', this.secret).update(encodedPayload).digest('base64url');
+  }
+
+  private toGrant(payload: ApprovalPayload): ApprovalGrant {
+    return {
+      approvalId: payload.jti,
+      toolName: payload.toolName,
+      sellerId: payload.sellerId,
+      marketplaceId: payload.marketplaceId,
+      expiresAt: payload.exp
+    };
+  }
+}
+
+export function decodeApprovalSecret(raw: string): Buffer {
+  if (/^[0-9a-f]{64,}$/i.test(raw) && raw.length % 2 === 0) return Buffer.from(raw, 'hex');
+  const decoded = Buffer.from(raw, 'base64');
+  if (decoded.length >= 32) return decoded;
+  throw new Error('OWNER_APPROVAL_SECRET must decode to at least 32 bytes');
+}
