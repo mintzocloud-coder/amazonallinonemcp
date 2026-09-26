@@ -35,6 +35,11 @@ const OPS={
     '/adsApi/v1/update/campaigns',
     'high-risk-write'
   ),
+  deleteCampaigns:op(
+    'deleteCampaigns',
+    '/adsApi/v1/delete/campaigns',
+    'high-risk-write'
+  ),
   createAdGroups:op(
     'createAdGroups',
     '/adsApi/v1/create/adGroups',
@@ -47,6 +52,11 @@ const OPS={
   updateAdGroups:op(
     'updateAdGroups',
     '/adsApi/v1/update/adGroups',
+    'high-risk-write'
+  ),
+  deleteAdGroups:op(
+    'deleteAdGroups',
+    '/adsApi/v1/delete/adGroups',
     'high-risk-write'
   ),
   createAds:op(
@@ -63,6 +73,11 @@ const OPS={
     '/adsApi/v1/update/ads',
     'high-risk-write'
   ),
+  deleteAds:op(
+    'deleteAds',
+    '/adsApi/v1/delete/ads',
+    'high-risk-write'
+  ),
   createTargets:op(
     'createTargets',
     '/adsApi/v1/create/targets',
@@ -75,6 +90,11 @@ const OPS={
   updateTargets:op(
     'updateTargets',
     '/adsApi/v1/update/targets',
+    'high-risk-write'
+  ),
+  deleteTargets:op(
+    'deleteTargets',
+    '/adsApi/v1/delete/targets',
     'high-risk-write'
   )
 } as const;
@@ -161,6 +181,43 @@ function only<T>(
 
 export class SponsoredBrandsUnifiedService {
   constructor(private readonly client:AdsClient) {}
+
+  private deletedVerification(
+    label:string,
+    result:MultiStatus,
+    resources:Record<string,unknown>[]
+  ) {
+    assertNoErrors(result,label);
+
+    const mismatches:string[]=[];
+
+    if(resources.length>1){
+      mismatches.push(
+        label+
+        ' read-back returned '+resources.length+
+        ' resources for one deleted ID'
+      );
+    }
+
+    if(
+      resources.length===1 &&
+      resources[0]?.state!=='ARCHIVED'
+    ){
+      mismatches.push(
+        label+
+        ' remains queryable with non-terminal state '+
+        JSON.stringify(resources[0]?.state)
+      );
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        {resources},
+        mismatches
+      )
+    };
+  }
 
   private request<T>(
     operation:AdsOperation,
@@ -629,6 +686,38 @@ export class SponsoredBrandsUnifiedService {
         )
       )
     };
+  }
+
+
+  async deleteCampaign(
+    profileId:string,
+    campaignId:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.request<MultiStatus>(
+      OPS.deleteCampaigns,
+      profileId,
+      {campaignIds:[campaignId]}
+    );
+
+    const readBack=await this.listCampaigns(
+      profileId,
+      {
+        campaignIds:[campaignId],
+        maxResults:10
+      }
+    );
+
+    return this.deletedVerification(
+      'Sponsored Brands campaign delete',
+      result,
+      readBack.campaigns??[]
+    );
   }
 
   listAdGroups(
@@ -1188,6 +1277,38 @@ export class SponsoredBrandsUnifiedService {
     };
   }
 
+
+  async deleteAdGroup(
+    profileId:string,
+    adGroupId:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.request<MultiStatus>(
+      OPS.deleteAdGroups,
+      profileId,
+      {adGroupIds:[adGroupId]}
+    );
+
+    const readBack=await this.listAdGroups(
+      profileId,
+      {
+        adGroupIds:[adGroupId],
+        maxResults:10
+      }
+    );
+
+    return this.deletedVerification(
+      'Sponsored Brands ad-group delete',
+      result,
+      readBack.adGroups??[]
+    );
+  }
+
   listAds(
     profileId:string,
     input:{
@@ -1477,6 +1598,38 @@ export class SponsoredBrandsUnifiedService {
     };
   }
 
+
+  async deleteAd(
+    profileId:string,
+    adId:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.request<MultiStatus>(
+      OPS.deleteAds,
+      profileId,
+      {adIds:[adId]}
+    );
+
+    const readBack=await this.listAds(
+      profileId,
+      {
+        adIds:[adId],
+        maxResults:10
+      }
+    );
+
+    return this.deletedVerification(
+      'Sponsored Brands ad delete',
+      result,
+      readBack.ads??[]
+    );
+  }
+
   listTargets(
     profileId:string,
     input:{
@@ -1549,6 +1702,38 @@ export class SponsoredBrandsUnifiedService {
     return only(
       result.targets??[],
       'Sponsored Brands target'
+    );
+  }
+
+
+  async deleteTarget(
+    profileId:string,
+    targetId:string,
+    approved=false
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved
+    });
+
+    const result=await this.request<MultiStatus>(
+      OPS.deleteTargets,
+      profileId,
+      {targetIds:[targetId]}
+    );
+
+    const readBack=await this.listTargets(
+      profileId,
+      {
+        targetIds:[targetId],
+        maxResults:10
+      }
+    );
+
+    return this.deletedVerification(
+      'Sponsored Brands target delete',
+      result,
+      readBack.targets??[]
     );
   }
 
