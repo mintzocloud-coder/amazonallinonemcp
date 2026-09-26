@@ -26,5 +26,8 @@ export interface AuditRecord {
   at: string;
   requestDigest?: string;
   responseDigest?: string;
+  amazonRequestId?: string;
+  httpStatus?: number;
+  attempts?: number;
   error?: string;
 }
