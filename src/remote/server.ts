@@ -16,6 +16,8 @@ import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../s
 import { AdsSessionStore } from '../ads/store.js';
 import { AdsOAuthController } from '../ads/oauth.js';
 import { withAdsSession, type AdsRegion } from '../ads/context.js';
+import { validateRemoteEnvironment } from '../config/production.js';
+import { metrics } from '../observability/metrics.js';
 import { FileEventStore } from '../events/store.js';
 import { NotificationSqsWorker, parseSqsSources } from '../events/sqs-worker.js';
 import { NotificationProcessor } from '../events/processor.js';
@@ -86,6 +88,8 @@ async function enrichAmazonTokens(
 }
 
 export async function startRemoteServer(env=process.env):Promise<Server> {
+  const configSummary=validateRemoteEnvironment(env);
+  const startedAt=Date.now();
   const publicRaw=env.MCP_SERVER_URL;
   if(!publicRaw)throw new Error('MCP_SERVER_URL is required for remote mode');
   const publicUrl=new URL(publicRaw);
@@ -326,8 +330,37 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     };
 
   app.get('/health',(_req,res)=>res.json({
-    status:'ok',server:'amazonallinonemcp',version:'0.2.0',transport:'streamable-http'
+    status:'ok',
+    server:'amazonallinonemcp',
+    version:'0.2.0',
+    transport:'streamable-http',
+    uptimeSeconds:Math.floor((Date.now()-startedAt)/1000)
   }));
+
+  app.get('/ready',(_req,res)=>res.json({
+    status:'ready',
+    approvalMode:configSummary.approvalMode,
+    adsConfigured:configSummary.adsConfigured,
+    notificationSqsConfigured:configSummary.notificationSqsConfigured,
+    notificationWebhookConfigured:configSummary.notificationWebhookConfigured
+  }));
+
+  app.get('/metrics',(req,res)=>{
+    const adminToken=env.OWNER_ADMIN_TOKEN;
+    if(!adminToken||!bearerMatches(req,adminToken)){
+      res.status(401).type('text/plain').send('unauthorized\n');
+      return;
+    }
+    res
+      .status(200)
+      .type('text/plain; version=0.0.4')
+      .send(
+        'amazon_mcp_process_uptime_seconds '+
+        Math.floor((Date.now()-startedAt)/1000)+
+        '\n'+
+        metrics.renderPrometheus()
+      );
+  });
 
   app.post('/mcp',auth,sessionHandler(async(req,res)=>{
     const sessionId=req.headers['mcp-session-id'] as string|undefined;
