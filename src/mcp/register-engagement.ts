@@ -2,6 +2,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
 import { toolResult } from './result.js';
+import {
+  replenishmentOfferMetricsBodySchema,
+  replenishmentPartnerMetricsBodySchema
+} from './schemas/replenishment.js';
+import {
+  notificationDestinationBodySchema
+} from './schemas/notifications.js';
 
 export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRuntime):void {
   server.registerTool('get_messaging_actions',{
@@ -42,8 +49,11 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().dataKiosk.create(input.marketplaceId,input.query)));
 
   server.registerTool('list_replenishment_offer_metrics',{
-    description:'Get Subscribe & Save/Replenishment offer metrics.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+    description:'Get Subscribe & Save/Replenishment offer metrics with the official request schema.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:replenishmentOfferMetricsBodySchema
+    })
   },async input=>toolResult(await runtime().replenishment.listOfferMetrics(input.marketplaceId,input.body)));
   server.registerTool('list_notification_subscriptions',{
     description:'List subscriptions for one notification type, including filter-expression variants.',
@@ -89,8 +99,12 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().notificationDestinations.get(input.marketplaceId,input.destinationId)));
 
   server.registerTool('create_notification_destination',{
-    description:'Create a grantless Notifications destination. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+    description:'Create a grantless Notifications destination. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:notificationDestinationBodySchema,
+      approved:z.literal(true)
+    })
   },async input=>toolResult(await runtime().notificationDestinations.create(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('delete_notification_destination',{
@@ -275,10 +289,10 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('get_replenishment_partner_metrics',{
-    description:'Get Subscribe & Save/Replenishment selling-partner metrics.',
+    description:'Get Subscribe & Save/Replenishment selling-partner metrics with the official request schema.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown()
+      body:replenishmentPartnerMetricsBodySchema
     })
   },async input=>toolResult(await runtime().replenishment.getSellingPartnerMetrics(
     input.marketplaceId,input.body
