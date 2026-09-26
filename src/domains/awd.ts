@@ -75,7 +75,7 @@ export class AwdService {
         ]),
         '
 
-  private call(
+  private call<T=unknown>(
     operation:OperationDescriptor,
     marketplaceId:string,
     input:{
@@ -84,13 +84,13 @@ export class AwdService {
       body?:unknown;
       approved?:boolean;
     }={}
-  ) {
+  ):Promise<T> {
     assertExecutionAllowed({
       risk:operation.risk,
       approved:input.approved,
       dryRun:operation.risk==='read'
     });
-    return this.client.request(
+    return this.client.request<T>(
       {...operation,path:bind(operation.path,input.ids??{})},
       marketplaceId,
       {query:input.query,body:input.body}
