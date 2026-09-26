@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AmazonClient, MarketplaceScopeError } from '../src/core/amazon-client.js';
+import {
+  AmazonClient,
+  AmbiguousMutationError,
+  DuplicateMutationError,
+  MarketplaceScopeError
+} from '../src/core/amazon-client.js';
+import { MemoryIdempotencyStore } from '../src/core/idempotency.js';
 import type { OperationDescriptor } from '../src/core/types.js';
 
 const tokenProvider = {
@@ -12,6 +18,15 @@ const readOp: OperationDescriptor = {
   method: 'GET',
   path: '/test',
   risk: 'read',
+  defaultRatePerSecond: 1000,
+  defaultBurst: 5
+};
+
+const writeOp: OperationDescriptor = {
+  id: 'test.create',
+  method: 'POST',
+  path: '/test/create',
+  risk: 'high-risk-write',
   defaultRatePerSecond: 1000,
   defaultBurst: 5
 };
@@ -49,18 +64,72 @@ describe('AmazonClient safety', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new AmazonClient(tokenProvider);
-    const writeOp: OperationDescriptor = {
-      id: 'test.create',
-      method: 'POST',
-      path: '/test/create',
-      risk: 'high-risk-write',
-      defaultRatePerSecond: 1000,
-      defaultBurst: 5
-    };
 
     await expect(
       client.request(writeOp, 'ATVPDKIKX0DER', { body: { value: 1 }, retries: 4 })
-    ).rejects.toThrow(/outcome is unknown and was not retried/);
+    ).rejects.toBeInstanceOf(AmbiguousMutationError);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks an identical successful mutation inside the persistent idempotency window', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'created-1' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new AmazonClient(
+      tokenProvider,
+      undefined,
+      undefined,
+      undefined,
+      {
+        store: new MemoryIdempotencyStore(),
+        sellerId: 'SELLER1',
+        windowMs: 60_000
+      }
+    );
+
+    await client.request(writeOp, 'ATVPDKIKX0DER', { body: { value: 1 } });
+
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', { body: { value: 1 } })
+    ).rejects.toBeInstanceOf(DuplicateMutationError);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks an identical mutation after an ambiguous server failure', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ errors: [{ code: 'InternalFailure' }] }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new AmazonClient(
+      tokenProvider,
+      undefined,
+      undefined,
+      undefined,
+      {
+        store: new MemoryIdempotencyStore(),
+        sellerId: 'SELLER1',
+        windowMs: 60_000
+      }
+    );
+
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', { body: { value: 2 } })
+    ).rejects.toBeInstanceOf(AmbiguousMutationError);
+
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', { body: { value: 2 } })
+    ).rejects.toBeInstanceOf(DuplicateMutationError);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
