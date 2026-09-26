@@ -1,5 +1,5 @@
 import { digest, newActionId, type AuditStore } from '../core/audit.js';
-import { OperationRateLimiter, type RateLimiter } from '../core/rate-limiter.js';
+import { sharedOperationRateLimiter, type RateLimiter } from '../core/rate-limiter.js';
 import type { RiskLevel } from '../core/types.js';
 import type { IdempotencyStore, MutationIdempotencyRecord } from '../core/idempotency.js';
 import type { AccessTokenProvider } from '../auth/lwa.js';
@@ -42,7 +42,7 @@ export class AdsClient {
     private readonly clientId: string,
     private readonly region: AdsRegion,
     private readonly profiles: readonly AdsProfile[],
-    private readonly limiter:RateLimiter = new OperationRateLimiter(),
+    private readonly limiter:RateLimiter = sharedOperationRateLimiter,
     private readonly audit?: AdsAuditContext,
     private readonly idempotency?: AdsIdempotencyContext
   ) {}
@@ -130,7 +130,7 @@ export class AdsClient {
     let mutationReserved=false;
 
     for (let attempt = 0; attempt <= retries; attempt++) {
-      await this.limiter.acquire(operation.id, {
+      await this.limiter.acquire(this.limitSellerId(), operation.id, {
         rate: operation.defaultRatePerSecond,
         burst: operation.defaultBurst
       });
@@ -209,6 +209,7 @@ export class AdsClient {
       }
 
       await this.limiter.observe(
+        this.limitSellerId(),
         operation.id,
         response.headers.get('x-amzn-ratelimit-limit'),
         {
@@ -307,6 +308,12 @@ export class AdsClient {
     }
 
     throw new Error('unreachable');
+  }
+
+  private limitSellerId():string {
+    return this.audit?.sellerId ??
+      this.idempotency?.sellerId ??
+      'grantless';
   }
 
   private async backoff(attempt: number): Promise<void> {

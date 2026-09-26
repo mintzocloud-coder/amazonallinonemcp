@@ -43,3 +43,27 @@ MCP Streamable HTTP transport sessions remain process-local, so an active-active
 load balancer must use session affinity for a given `Mcp-Session-Id`.
 
 No plaintext refresh tokens should be written to logs or repositories.
+
+## Multi-tenant isolation
+
+Remote sessions are bound to the authenticated Amazon seller before any MCP
+tool runs. Marketplace scope, owner approvals, audit evidence and mutation
+idempotency therefore inherit the seller identity from the authenticated
+session rather than from caller-supplied seller IDs.
+
+In file-backed mode, audit logs, idempotency state, durable jobs and
+notification events default to seller-specific paths under
+`.data/sellers/<sellerId>/...`. Explicit path environment variables still win
+for backward-compatible single-seller deployments.
+
+SP-API and Amazon Ads rate limiting is partitioned by seller and operation.
+The process-wide limiter uses `sellerId + "\n" + operationId` as the bucket
+key, so one seller's Amazon usage plan cannot throttle or inflate another
+seller's local bucket. Distributed Redis rate-limit keys use the same seller
+partitioning.
+
+Amazon Ads OAuth linkage remains per seller: the authenticated Seller Central
+seller ID selects that seller's Ads session and advertiser profiles. An Ads
+session linked for one seller is never injected into another seller's MCP
+request context.
+

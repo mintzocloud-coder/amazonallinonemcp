@@ -1,5 +1,5 @@
 import { endpointForMarketplace } from './marketplaces.js';
-import { OperationRateLimiter, type RateLimiter } from './rate-limiter.js';
+import { sharedOperationRateLimiter, type RateLimiter } from './rate-limiter.js';
 import { digest, newActionId, type AuditStore } from './audit.js';
 import type {
   IdempotencyStore,
@@ -42,7 +42,7 @@ export interface MutationIdempotencyContext {
 export class AmazonClient {
   constructor(
     private readonly tokenManager: AccessTokenProvider,
-    private readonly limiter:RateLimiter = new OperationRateLimiter(),
+    private readonly limiter:RateLimiter = sharedOperationRateLimiter,
     private readonly audit?: AmazonClientAuditContext,
     private readonly scope?: AmazonClientScope,
     private readonly idempotency?: MutationIdempotencyContext
@@ -120,7 +120,7 @@ export class AmazonClient {
     let mutationReserved=false;
 
     for (let attempt = 0; attempt <= retries; attempt++) {
-      await this.limiter.acquire(operation.id, {
+      await this.limiter.acquire(this.limitSellerId(), operation.id, {
         rate: operation.defaultRatePerSecond,
         burst: operation.defaultBurst
       });
@@ -198,6 +198,7 @@ export class AmazonClient {
       }
 
       await this.limiter.observe(
+        this.limitSellerId(),
         operation.id,
         response.headers.get('x-amzn-ratelimit-limit'),
         {
@@ -315,6 +316,12 @@ export class AmazonClient {
       operation.method === 'PUT' ||
       operation.method === 'DELETE'
     );
+  }
+
+  private limitSellerId():string {
+    return this.audit?.sellerId ??
+      this.idempotency?.sellerId ??
+      'grantless';
   }
 
   private async backoff(attempt: number): Promise<void> {

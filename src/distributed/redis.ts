@@ -122,8 +122,12 @@ export class RedisOperationRateLimiter implements RateLimiter {
     private readonly bucketTtlMs=60*60_000
   ) {}
 
-  async acquire(operationId:string,fallback:Limit):Promise<void> {
-    const redisKey=this.prefix+keyPart(operationId);
+  async acquire(
+    sellerId:string,
+    operationId:string,
+    fallback:Limit
+  ):Promise<void> {
+    const redisKey=this.prefix+keyPart(sellerId+'\n'+operationId);
     for(;;){
       const result=await this.client.eval(ACQUIRE_SCRIPT,{
         keys:[redisKey],
@@ -140,6 +144,7 @@ export class RedisOperationRateLimiter implements RateLimiter {
   }
 
   async observe(
+    sellerId:string,
     operationId:string,
     header:string|null,
     fallback:Limit
@@ -147,7 +152,7 @@ export class RedisOperationRateLimiter implements RateLimiter {
     const parsed=header?Number(header):NaN;
     if(!Number.isFinite(parsed)||parsed<=0)return;
     const burst=Math.max(fallback.burst,Math.ceil(parsed));
-    const redisKey=this.prefix+keyPart(operationId);
+    const redisKey=this.prefix+keyPart(sellerId+'\n'+operationId);
     await this.client.hSet(redisKey,{
       rate:String(parsed),
       burst:String(burst)

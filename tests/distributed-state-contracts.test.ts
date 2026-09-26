@@ -59,8 +59,8 @@ describe('distributed Redis safety adapters',()=>{
       'test:rate:'
     );
 
-    await limiter.acquire('orders.search',{rate:1,burst:2});
-    await limiter.observe('orders.search','3.5',{rate:1,burst:2});
+    await limiter.acquire('SELLER1','orders.search',{rate:1,burst:2});
+    await limiter.observe('SELLER1','orders.search','3.5',{rate:1,burst:2});
 
     expect(evalCommand).toHaveBeenCalledTimes(1);
     expect(hSet).toHaveBeenCalledWith(

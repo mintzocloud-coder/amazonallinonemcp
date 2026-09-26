@@ -45,6 +45,7 @@ import { ServicesService } from './domains/services.js';
 import { FileEventStore } from './events/store.js';
 import { NotificationEventsService } from './events/service.js';
 import { getDistributedState } from './distributed/state.js';
+import { sellerScopedPath } from './core/seller-scope.js';
 
 export interface RuntimeAppConfig {
   clientId: string;
@@ -72,12 +73,22 @@ export function createRuntimeForSession(
   const sellerId = session.sellerId;
   const distributed=getDistributedState();
   const audit = distributed?.auditStore ??
-    new FileAuditStore(process.env.AUDIT_LOG_PATH || '.data/audit.jsonl');
+    new FileAuditStore(
+      sellerScopedPath(
+        process.env.AUDIT_LOG_PATH,
+        'audit.jsonl',
+        sellerId
+      )
+    );
   const sellerScope = { allowedMarketplaceIds: session.marketplaceIds };
   const mutationIdempotency = {
     store: distributed?.idempotencyStore ??
       new FileIdempotencyStore(
-        process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
+        sellerScopedPath(
+          process.env.IDEMPOTENCY_LOG_PATH,
+          'idempotency.jsonl',
+          sellerId
+        )
       ),
     sellerId,
     windowMs: Math.max(
@@ -108,7 +119,11 @@ export function createRuntimeForSession(
     : undefined;
   const jobs = distributed?.jobStore ??
     new FileJobStore(
-      process.env.JOB_STORE_PATH || '.data/jobs.json',
+      sellerScopedPath(
+        process.env.JOB_STORE_PATH,
+        'jobs.json',
+        sellerId
+      ),
       stateEnvelope
     );
   const messaging = new MessagingService(client);
@@ -117,7 +132,11 @@ export function createRuntimeForSession(
   const feeds = new ListingsFeedService(client);
   const notificationEventStore = distributed?.eventStore ??
     new FileEventStore(
-      process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json',
+      sellerScopedPath(
+        process.env.NOTIFICATION_EVENT_STORE_PATH,
+        'notification-events.json',
+        sellerId
+      ),
       stateEnvelope
     );
 
