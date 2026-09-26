@@ -14,10 +14,143 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({marketplaceId:z.string().min(1),pageSize:z.number().int().positive().optional(),paginationToken:z.string().optional()})
   },async input=>toolResult(await runtime().fbaInbound.list(input.marketplaceId,input.pageSize,input.paginationToken)));
 
+  server.registerTool('get_inbound_plan',{
+    description:'Get an FBA inbound plan.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1)})
+  },async input=>toolResult(await runtime().fbaInbound.get(input.marketplaceId,input.inboundPlanId)));
+
   server.registerTool('create_inbound_plan',{
     description:'Create FBA inbound plan. Requires approved=true.',
     inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
   },async input=>toolResult(await runtime().fbaInbound.create(input.marketplaceId,input.body,input.approved)));
+
+  server.registerTool('cancel_inbound_plan',{
+    description:'Cancel FBA inbound plan. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.cancel(input.marketplaceId,input.inboundPlanId,input.approved)));
+
+  server.registerTool('list_inbound_plan_items',{
+    description:'List items in an FBA inbound plan.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.items(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+
+  server.registerTool('list_inbound_shipments',{
+    description:'List shipments for an FBA inbound plan.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.listShipments(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+
+  server.registerTool('get_inbound_shipment',{
+    description:'Get one shipment in an FBA inbound plan.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1)})
+  },async input=>toolResult(await runtime().fbaInbound.getShipment(input.marketplaceId,input.inboundPlanId,input.shipmentId)));
+
+  server.registerTool('set_inbound_packing_information',{
+    description:'Set inbound packing information. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.setPackingInformation(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+
+  server.registerTool('generate_inbound_packing_options',{
+    description:'Generate FBA inbound packing options.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.generatePackingOptions(input.marketplaceId,input.inboundPlanId,input.body)));
+
+  server.registerTool('list_inbound_packing_options',{
+    description:'List generated FBA inbound packing options.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.listPackingOptions(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+
+  server.registerTool('confirm_inbound_packing_option',{
+    description:'Confirm FBA inbound packing option. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),packingOptionId:z.string().min(1),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.confirmPackingOption(input.marketplaceId,input.inboundPlanId,input.packingOptionId,input.approved)));
+
+  server.registerTool('generate_inbound_placement_options',{
+    description:'Generate FBA inbound placement options.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.generatePlacementOptions(input.marketplaceId,input.inboundPlanId,input.body)));
+
+  server.registerTool('list_inbound_placement_options',{
+    description:'List FBA inbound placement options.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.listPlacementOptions(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+
+  server.registerTool('confirm_inbound_placement_option',{
+    description:'Confirm FBA inbound placement option. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),placementOptionId:z.string().min(1),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.confirmPlacementOption(input.marketplaceId,input.inboundPlanId,input.placementOptionId,input.approved)));
+
+  server.registerTool('generate_inbound_transportation_options',{
+    description:'Generate FBA inbound transportation options.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.generateTransportationOptions(input.marketplaceId,input.inboundPlanId,input.body)));
+
+  server.registerTool('list_inbound_transportation_options',{
+    description:'List FBA inbound transportation options for a shipment.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.listTransportationOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
+
+  server.registerTool('confirm_inbound_transportation_options',{
+    description:'Confirm selected inbound transportation options. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.confirmTransportationOptions(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+
+  server.registerTool('get_inbound_prep_details',{
+    description:'List FBA inbound item prep details.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.listPrepDetails(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+
+  server.registerTool('set_inbound_prep_details',{
+    description:'Set FBA inbound prep details. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.setPrepDetails(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+
+  server.registerTool('get_inbound_compliance_details',{
+    description:'List item compliance details for an inbound plan.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),paginationToken:z.string().optional()})
+  },async input=>toolResult(await runtime().fbaInbound.listItemComplianceDetails(input.marketplaceId,input.inboundPlanId,input.paginationToken)));
+
+  server.registerTool('update_inbound_compliance_details',{
+    description:'Update item compliance details. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().fbaInbound.updateItemComplianceDetails(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+
+  server.registerTool('update_inbound_tracking',{
+    description:'Update shipment tracking details. Requires approved=true.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown(),approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.updateShipmentTrackingDetails(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved)));
+
+  server.registerTool('generate_inbound_delivery_window_options',{
+    description:'Generate inbound delivery-window options.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.generateDeliveryWindowOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body)));
+
+  server.registerTool('list_inbound_delivery_window_options',{
+    description:'List inbound delivery-window options.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.listDeliveryWindowOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
+
+  server.registerTool('confirm_inbound_delivery_window',{
+    description:'Confirm an inbound delivery window. Requires approved=true.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),shipmentId:z.string().min(1),
+      deliveryWindowOptionId:z.string().min(1),approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.confirmDeliveryWindowOptions(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.deliveryWindowOptionId,input.approved
+  )));
+
+  server.registerTool('get_inbound_operation_status',{
+    description:'Get async Fulfillment Inbound operation status.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),operationId:z.string().min(1)})
+  },async input=>toolResult(await runtime().fbaInbound.operation(input.marketplaceId,input.operationId)));
 
   server.registerTool('get_fulfillment_preview',{
     description:'Get MCF fulfillment preview.',
