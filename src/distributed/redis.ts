@@ -34,6 +34,26 @@ export class RedisIdempotencyStore implements IdempotencyStore {
     return JSON.parse(raw) as unknown;
   }
 
+  async reserve(key:string,value:unknown):Promise<boolean> {
+    const expiresAt=
+      value &&
+      typeof value==='object' &&
+      typeof (value as Record<string,unknown>).expiresAt==='number'
+        ? (value as {expiresAt:number}).expiresAt
+        : Date.now()+15*60_000;
+    const ttl=Math.max(1,expiresAt-Date.now());
+    const result=await this.client.set(
+      this.prefix+keyPart(key),
+      JSON.stringify(value),
+      {NX:true,PX:ttl}
+    );
+    return result==='OK';
+  }
+
+  async delete(key:string):Promise<void> {
+    await this.client.del(this.prefix+keyPart(key));
+  }
+
   async set(key:string,value:unknown):Promise<void> {
     const expiresAt=
       value &&
