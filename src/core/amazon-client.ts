@@ -161,7 +161,9 @@ export class AmazonClient {
 
         if (mutation) {
           throw new AmbiguousMutationError(
-            'Amazon mutation outcome is unknown after a network failure; the identical mutation is blocked until read-back/verification'
+            mutationKey
+              ? 'Amazon mutation outcome is unknown after a network failure; the identical mutation is blocked until read-back/verification'
+              : 'Amazon mutation outcome is unknown after a network failure and was not retried'
           );
         }
         throw error;
@@ -245,7 +247,9 @@ export class AmazonClient {
 
         if (mutation && serverError) {
           throw new AmbiguousMutationError(
-            `Amazon API ${response.status}; mutation outcome is unknown and the identical mutation is blocked until read-back/verification`
+            mutationKey
+              ? `Amazon API ${response.status}; mutation outcome is unknown and the identical mutation is blocked until read-back/verification`
+              : `Amazon API ${response.status}; mutation outcome is unknown and was not retried`
           );
         }
 
