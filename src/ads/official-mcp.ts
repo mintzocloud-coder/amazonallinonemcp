@@ -49,11 +49,11 @@ export class AdsOfficialMcpClient {
     advertiserAccountId: string,
     reports: unknown[]
   ) {
+    // Keep advertiserAccountId as a local authorization/scope assertion,
+    // but do not inject it into the official reporting MCP request body.
+    // The current reporting MCP schema accepts { reports }.
     this.assertAdvertiserAccount(advertiserAccountId);
-    return this.call('create_campaign_report', {
-      reports,
-      accessRequestedAccounts: [{ advertiserAccountId }]
-    });
+    return this.call('create_campaign_report', { reports });
   }
 
   async createReport(
@@ -61,10 +61,7 @@ export class AdsOfficialMcpClient {
     reports: unknown[]
   ) {
     this.assertAdvertiserAccount(advertiserAccountId);
-    return this.call('create_report', {
-      reports,
-      accessRequestedAccounts: [{ advertiserAccountId }]
-    });
+    return this.call('create_report', { reports });
   }
 
   async retrieveReport(reportIds: string[]) {
