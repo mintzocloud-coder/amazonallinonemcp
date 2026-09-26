@@ -1,5 +1,14 @@
 export interface Limit { rate: number; burst: number; }
 
+export interface RateLimiter {
+  acquire(operationId:string,fallback:Limit):Promise<void>;
+  observe(
+    operationId:string,
+    header:string|null,
+    fallback:Limit
+  ):void|Promise<void>;
+}
+
 class Bucket {
   private tokens: number;
   private last = Date.now();
@@ -24,7 +33,7 @@ class Bucket {
   }
 }
 
-export class OperationRateLimiter {
+export class OperationRateLimiter implements RateLimiter {
   private readonly buckets = new Map<string, Bucket>();
 
   async acquire(operationId: string, fallback: Limit): Promise<void> {
