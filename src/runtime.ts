@@ -2,6 +2,7 @@ import { GrantlessLwaTokenManager, LwaTokenManager } from './auth/lwa.js';
 import { requireAmazonSession, type AuthenticatedAmazonSession } from './auth/context.js';
 import { RestrictedDataTokenBroker } from './auth/restricted-data-token.js';
 import { AmazonClient } from './core/amazon-client.js';
+import { FileAuditStore } from './core/audit.js';
 import { FileJobStore } from './jobs/job-store.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
@@ -60,14 +61,19 @@ export function createRuntimeForSession(
     clientSecret: app.clientSecret,
     refreshToken: session.refreshToken
   });
-  const client = new AmazonClient(tokenManager);
-  const grantlessNotificationsClient = new AmazonClient(new GrantlessLwaTokenManager({
-    clientId: app.clientId,
-    clientSecret: app.clientSecret,
-    scope: 'sellingpartnerapi::notifications'
-  }));
-  const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
   const sellerId = session.sellerId;
+  const audit = new FileAuditStore(process.env.AUDIT_LOG_PATH || '.data/audit.jsonl');
+  const client = new AmazonClient(tokenManager, undefined, { store: audit, sellerId });
+  const grantlessNotificationsClient = new AmazonClient(
+    new GrantlessLwaTokenManager({
+      clientId: app.clientId,
+      clientSecret: app.clientSecret,
+      scope: 'sellingpartnerapi::notifications'
+    }),
+    undefined,
+    { store: audit, sellerId }
+  );
+  const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
 
   return {
     session,
