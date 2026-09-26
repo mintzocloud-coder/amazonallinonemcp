@@ -249,7 +249,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     void (async()=>{
       const authInfo=req.auth as AuthInfo|undefined;
       if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
-      const record=store.getAccess(authInfo.token);
+      const record=await store.getAccess(authInfo.token);
       const sellerId=record?.amazon.sellerId;
       if(!sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
 
@@ -272,7 +272,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     void (async()=>{
       const authInfo=req.auth as AuthInfo|undefined;
       if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
-      const record=store.getAccess(authInfo.token);
+      const record=await store.getAccess(authInfo.token);
       const sellerId=record?.amazon.sellerId;
       if(!sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
       await adsStore.unlinkSeller(sellerId);
@@ -290,7 +290,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
       void (async()=>{
         const authInfo=req.auth as AuthInfo|undefined;
         if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
-        const record=store.getAccess(authInfo.token);
+        const record=await store.getAccess(authInfo.token);
         if(!record?.amazon.sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
         const amazonSession={
           sellerId:record.amazon.sellerId,
