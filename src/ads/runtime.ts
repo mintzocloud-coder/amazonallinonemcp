@@ -1,0 +1,70 @@
+import { FileAuditStore } from '../core/audit.js';
+import { FileIdempotencyStore } from '../core/idempotency.js';
+import { AdsClient } from './client.js';
+import { requireAdsSession, type AdsSession } from './context.js';
+import { AdsTokenManager } from './token-manager.js';
+
+export interface AdsAppConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export function adsAppConfigFromEnv(
+  env = process.env
+): AdsAppConfig | undefined {
+  const clientId = env.ADS_LWA_CLIENT_ID || env.LWA_CLIENT_ID;
+  const clientSecret = env.ADS_LWA_CLIENT_SECRET || env.LWA_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return undefined;
+  return { clientId, clientSecret };
+}
+
+export function createAdsRuntimeForSession(
+  session: AdsSession,
+  app = adsAppConfigFromEnv()
+) {
+  if (!app) {
+    throw new Error('Amazon Ads LWA application credentials are not configured');
+  }
+
+  const tokenManager = new AdsTokenManager({
+    clientId: app.clientId,
+    clientSecret: app.clientSecret,
+    refreshToken: session.refreshToken
+  });
+
+  const audit = new FileAuditStore(
+    process.env.AUDIT_LOG_PATH || '.data/audit.jsonl'
+  );
+
+  const idempotency = {
+    store: new FileIdempotencyStore(
+      process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
+    ),
+    sellerId: session.sellerId,
+    windowMs: Math.max(
+      30_000,
+      Number(process.env.IDEMPOTENCY_WINDOW_SECONDS || 900) * 1000
+    )
+  };
+
+  const client = new AdsClient(
+    tokenManager,
+    app.clientId,
+    session.region,
+    session.profiles,
+    undefined,
+    { store: audit, sellerId: session.sellerId },
+    idempotency
+  );
+
+  return {
+    session,
+    client
+  };
+}
+
+export type AdsRuntime = ReturnType<typeof createAdsRuntimeForSession>;
+
+export function adsRuntimeForCurrentSession(): AdsRuntime {
+  return createAdsRuntimeForSession(requireAdsSession());
+}
