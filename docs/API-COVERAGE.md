@@ -77,6 +77,13 @@ Implemented:
 - Sponsored Products campaign/ad-group/keyword/target/product-ad reads
 - Approval-gated Sponsored Products campaign/ad-group/keyword writes
 - Persistent mutation idempotency and read-back verification for SP writes
+- Sponsored Brands current Unified Ads API management on `/adsApi/v1/`:
+  campaign, ad-group, ad and target query/create/update/delete
+- Strict Sponsored Brands creative creation for auto/manual collection,
+  product collection, video/brand video, store spotlight and brand gallery
+- Sponsored Brands keyword/product/product-category/theme target creation
+- One-time owner approvals, mutation idempotency and exact-ID read-back
+  verification for Sponsored Brands writes
 - Official Amazon Ads MCP eligibility tools
 - Official Amazon Ads MCP unified reporting create/retrieve workflows
 
@@ -86,9 +93,15 @@ Deliberately not copied from older open-source servers:
   documents Sponsored Brands v4 capabilities; CI prevents accidental use of
   legacy v2/hs paths.
 
-Sponsored Brands v4 and current Sponsored Display management should be added
-only from verified current Amazon Ads contracts, not by copying legacy
-community endpoints.
+Sponsored Brands v4 is treated as a migration source, not the new management
+target. New Sponsored Brands management uses Amazon's current Unified Ads API
+(`/adsApi/v1/`) from the official Amazon migration OpenAPI specification.
+Legacy `/v2/hs/*` paths remain prohibited by CI.
+
+Sponsored Display / display-ads management remains a separate current-contract
+workstream. Existing `/sd/*` capabilities must only be added where current
+Amazon documentation still confirms the operation; no legacy community schema
+is copied blindly.
 
 ## Production safety foundation
 
@@ -122,9 +135,8 @@ community endpoints.
 
 ## Remaining production work
 
-- Sponsored Brands v4 management from verified current Amazon Ads contracts
-- Current Sponsored Display management from verified current Amazon Ads
-  contracts
+- Current Sponsored Display / display-ads management from verified current
+  Amazon Ads contracts
 - Strong typed request schemas for remaining generic `body: unknown`
   operations
 - Postcondition/read-back verification coverage for every consequential write
