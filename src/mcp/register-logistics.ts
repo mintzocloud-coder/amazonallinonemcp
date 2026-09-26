@@ -22,7 +22,12 @@ import {
   fbaSourceAddressBodySchema,
   fbaTrackingDetailsBodySchema,
   fbaPlanNameSchema,
-  fbaShipmentNameSchema
+  fbaShipmentNameSchema,
+  fbaCreateInboundPlanBodySchema,
+  fbaGeneratePlacementOptionsBodySchema,
+  fbaGenerateTransportationOptionsBodySchema,
+  fbaConfirmTransportationOptionsBodySchema,
+  fbaCreateMarketplaceItemLabelsBodySchema
 } from './schemas/fba-inbound.js';
 import {
   awdInboundPackagesBodySchema,
@@ -74,9 +79,15 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.get(input.marketplaceId,input.inboundPlanId)));
 
   server.registerTool('create_inbound_plan',{
-    description:'Create FBA inbound plan. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.create(input.marketplaceId,input.body,input.approved)));
+    description:'Create FBA inbound plan with the official 2024-03-20 request schema. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:fbaCreateInboundPlanBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.create(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('cancel_inbound_plan',{
     description:'Cancel FBA inbound plan. Requires approved=true.',
@@ -129,7 +140,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       inboundPlanId:z.string().min(1),
-      body:z.unknown()
+      body:fbaGeneratePlacementOptionsBodySchema
     })
   },async input=>toolResult(await runtime().fbaInbound.generatePlacementOptions(
     input.marketplaceId,
@@ -152,7 +163,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       inboundPlanId:z.string().min(1),
-      body:z.unknown()
+      body:fbaGenerateTransportationOptionsBodySchema
     })
   },async input=>toolResult(await runtime().fbaInbound.generateTransportationOptions(
     input.marketplaceId,
@@ -168,9 +179,16 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.listTransportationOptions(input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken)));
 
   server.registerTool('confirm_inbound_transportation_options',{
-    description:'Confirm selected inbound transportation options. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),inboundPlanId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fbaInbound.confirmTransportationOptions(input.marketplaceId,input.inboundPlanId,input.body,input.approved)));
+    description:'Confirm selected inbound transportation options. Requires one-time owner approval and async operation verification.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      body:fbaConfirmTransportationOptionsBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.confirmTransportationOptions(
+    input.marketplaceId,input.inboundPlanId,input.body,input.approved
+  )));
 
   server.registerTool('get_inbound_prep_details',{
     description:'List FBA inbound item prep details.',
@@ -622,10 +640,10 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   )));
 
   server.registerTool('create_inbound_item_labels',{
-    description:'Create marketplace item labels for FBA inbound items.',
+    description:'Create marketplace item labels for FBA inbound items with the official request schema.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
-      body:z.unknown()
+      body:fbaCreateMarketplaceItemLabelsBodySchema
     })
   },async input=>toolResult(await runtime().fbaInbound.createMarketplaceItemLabels(
     input.marketplaceId,input.body
