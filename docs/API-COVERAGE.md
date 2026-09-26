@@ -2,9 +2,11 @@
 
 ## Current MCP surface
 
-The repository currently registers **200+ unique MCP tools** across SP-API and
-Amazon Ads with a CI guard that fails on duplicate tool names or accidental
-reintroduction of legacy Sponsored Brands v2/hs endpoints.
+The repository currently registers **244 unique MCP tools** across SP-API and
+Amazon Ads. CI fails on duplicate tool names, a surface regression below 240
+tools, accidental reintroduction of legacy Sponsored Brands v2/hs endpoints,
+new unreviewed generic MCP input schemas, or unreviewed Sponsored Display
+mutation methods.
 
 ### Commerce, catalog, listing and inventory
 
@@ -86,6 +88,11 @@ Implemented:
   verification for Sponsored Brands writes
 - Official Amazon Ads MCP eligibility tools
 - Official Amazon Ads MCP unified reporting create/retrieve workflows
+- Sponsored Display v3 verified current-contract subset:
+  campaign list/create, ad-group list/create, product-ad reads, target reads,
+  manual audience-target creation and SD audience-taxonomy reads
+- Sponsored Display creates use one-time owner approval, mutation idempotency
+  and post-create read-back verification
 
 Deliberately not copied from older open-source servers:
 
@@ -98,10 +105,12 @@ target. New Sponsored Brands management uses Amazon's current Unified Ads API
 (`/adsApi/v1/`) from the official Amazon migration OpenAPI specification.
 Legacy `/v2/hs/*` paths remain prohibited by CI.
 
-Sponsored Display / display-ads management remains a separate current-contract
-workstream. Existing `/sd/*` capabilities must only be added where current
-Amazon documentation still confirms the operation; no legacy community schema
-is copied blindly.
+Sponsored Display / display-ads support is implemented only for the subset
+verified from Amazon's current Amazon-owned Ads API Postman contract. The
+current implementation intentionally withholds campaign/ad-group/target
+update/archive and seller-specific product-ad writes until a current
+Amazon-owned mutation contract is verified. See
+`docs/ADS-CONTRACT-SOURCES.md` for provenance and the withheld-operation rule.
 
 ## Production safety foundation
 
@@ -135,12 +144,14 @@ is copied blindly.
 
 ## Remaining production work
 
-- Current Sponsored Display / display-ads management from verified current
-  Amazon Ads contracts
-- Strong typed request schemas for remaining generic `body: unknown`
-  operations
-- Postcondition/read-back verification coverage for every consequential write
-  family
+- Extend Sponsored Display / display-ads beyond the verified current-contract
+  subset only when Amazon-owned update/archive and seller-specific creative
+  contracts are available
+- The remaining eight `z.unknown()` MCP schema uses are reviewed dynamic
+  contracts (Product Type/JSON Listings Feed, notification filters and
+  Amazon-owned Ads MCP/report payloads); CI rejects new unreviewed uses
+- Finish authoritative postcondition/read-back coverage for the few remaining
+  consequential writes where Amazon exposes a reliable read/status operation
 - Live sandbox/integration certification for the exact target seller account,
   roles and marketplaces
 - Distributed persistence/KMS adapters before active-active multi-instance
