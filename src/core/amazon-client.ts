@@ -1,5 +1,5 @@
 import { endpointForMarketplace } from './marketplaces.js';
-import { OperationRateLimiter } from './rate-limiter.js';
+import { OperationRateLimiter, type RateLimiter } from './rate-limiter.js';
 import { digest, newActionId, type AuditStore } from './audit.js';
 import type {
   IdempotencyStore,
@@ -42,7 +42,7 @@ export interface MutationIdempotencyContext {
 export class AmazonClient {
   constructor(
     private readonly tokenManager: AccessTokenProvider,
-    private readonly limiter = new OperationRateLimiter(),
+    private readonly limiter:RateLimiter = new OperationRateLimiter(),
     private readonly audit?: AmazonClientAuditContext,
     private readonly scope?: AmazonClientScope,
     private readonly idempotency?: MutationIdempotencyContext
@@ -173,7 +173,7 @@ export class AmazonClient {
         throw error;
       }
 
-      this.limiter.observe(
+      await this.limiter.observe(
         operation.id,
         response.headers.get('x-amzn-ratelimit-limit'),
         {
