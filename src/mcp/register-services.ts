@@ -23,7 +23,7 @@ export function registerServicesTools(
   runtime:()=>AmazonRuntime
 ):void {
   server.registerTool('services_get_job',{
-    description:'Get one Amazon Services API service job.',
+    description:'Fetch full details of one Amazon Services job by its ID. Use the list tool to FIND by filters; use get_job only when you already have the serviceJobId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in) and serviceJobId. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1)
@@ -33,7 +33,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_list_jobs',{
-    description:'List Amazon Services API service jobs.',
+    description:'Search the seller\'s Amazon Services jobs by filters such as date, status, or job type. Use this to FIND jobs; use get_job only when you already have the serviceJobId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in); pass filters in query; paginate with nextToken. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:querySchema
@@ -43,7 +43,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_cancel_job',{
-    description:'Cancel a service job. Requires one-time owner approval.',
+    description:'Cancel a service job so it will not be performed. This ends the job without marking it done; use complete_job when the work was actually finished. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -54,7 +54,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_complete_job',{
-    description:'Mark a service job complete. Requires one-time owner approval.',
+    description:'Mark a service job complete after the work has been done. Use cancel_job instead when the job should be dropped without being performed. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -65,7 +65,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_add_appointment',{
-    description:'Add an appointment to a service job. Requires one-time owner approval.',
+    description:'Add a new appointment to an existing service job. This books time; it does not change an existing appointment, use reschedule_appointment for that. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, body.appointmentTime (dates in ISO 8601, e.g. 2026-09-01T00:00:00Z), and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -77,7 +77,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_reschedule_appointment',{
-    description:'Reschedule a service appointment. Requires one-time owner approval.',
+    description:'Move an existing appointment to a new time; do not use add_appointment for this. Unlike add_appointment it also needs appointmentId and a rescheduleReasonCode. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, appointmentId, body.appointmentTime (dates in ISO 8601, e.g. 2026-09-01T00:00:00Z), and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -90,7 +90,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_assign_appointment_resources',{
-    description:'Assign resources to a service appointment. Requires one-time owner approval.',
+    description:'Assign the people or assets that will perform an appointment. This sets who does the work, not the appointment time. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, appointmentId, body.resources, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -103,7 +103,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_set_appointment_fulfillment',{
-    description:'Set appointment fulfillment data. Requires one-time owner approval.',
+    description:'Record fulfillment details for an appointment: arrival estimate, actual time, resources, or documents. This logs completion; it does not book or move appointments. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, appointmentId, a body with at least one fulfillment field, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -116,7 +116,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_get_range_capacity',{
-    description:'Get service-resource range-slot capacity.',
+    description:'Get a resource\'s available capacity over open time ranges (range slots). Use this for flexible windows; use get_fixed_capacity for fixed-length slots. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), resourceId, and body start/endDateTime (dates in ISO 8601, e.g. 2026-09-01T00:00:00Z). Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
@@ -127,7 +127,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_get_fixed_capacity',{
-    description:'Get service-resource fixed-slot capacity.',
+    description:'Get a resource\'s available capacity in fixed-length slots. Use this when slots have a set duration (body.slotDuration, multiple of 5 minutes); use get_range_capacity for open time windows. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), resourceId, and body start/endDateTime (dates in ISO 8601, e.g. 2026-09-01T00:00:00Z). Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
@@ -138,7 +138,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_update_schedule',{
-    description:'Update service-resource schedule. Requires one-time owner approval.',
+    description:'Update a resource\'s availability schedule (e.g. working hours). This changes schedules; use the capacity tools to only check availability. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), resourceId, body.schedules, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       resourceId:z.string().min(1),
@@ -150,7 +150,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_create_reservation',{
-    description:'Create a service reservation. Requires one-time owner approval.',
+    description:'Create a new service reservation holding a resource\'s time. This books capacity; it is separate from adding appointments to jobs. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), body.resourceId plus reservation details, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:servicesReservationBodySchema,
@@ -161,7 +161,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_update_reservation',{
-    description:'Update a service reservation. Requires one-time owner approval.',
+    description:'Update an existing service reservation\'s details. Use this to change a reservation; use cancel_reservation to drop it entirely. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), reservationId, new body.reservation details, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       reservationId:z.string().min(1),
@@ -173,7 +173,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_cancel_reservation',{
-    description:'Cancel a service reservation. Requires one-time owner approval.',
+    description:'Cancel an existing service reservation, releasing the held time. This removes the reservation; use update_reservation to change it instead. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), reservationId, and approved: true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       reservationId:z.string().min(1),
@@ -184,7 +184,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_get_job_appointment_slots',{
-    description:'Get appointment slots for one service job.',
+    description:'Get available appointment slots for ONE specific service job. Use this when you already have the serviceJobId; use get_appointment_slots for a general slot search. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), serviceJobId, and optional filters in query. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       serviceJobId:z.string().min(1),
@@ -195,7 +195,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_get_appointment_slots',{
-    description:'Get Amazon Services appointment slots.',
+    description:'Search available appointment slots across services with filters. Use this for a general slot search; use get_job_appointment_slots when you already have a serviceJobId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in); pass filters in query. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:querySchema
@@ -205,7 +205,7 @@ export function registerServicesTools(
   )));
 
   server.registerTool('services_create_document_upload_destination',{
-    description:'Create a Services API document upload destination.',
+    description:'Create an upload destination for a service document and get back where to upload it. This only prepares the target; it does not upload the file itself. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com, A21TJRUUN4KGV for amazon.in), body.contentType (TIFF/JPG/PNG/JPEG/GIF/PDF), and body.contentLength in bytes. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:servicesUploadDocumentBodySchema

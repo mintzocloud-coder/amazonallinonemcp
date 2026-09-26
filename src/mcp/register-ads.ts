@@ -91,7 +91,7 @@ export function registerAdsTools(
 ): void {
   server.registerTool('ads_list_profiles', {
     description:
-      'List Amazon Ads profiles discovered for the linked regional Ads account.',
+      'List all Amazon Ads profiles discovered for the linked regional Ads account. Use this to FIND the right profileId before any other Ads call; use ads_refresh_profiles if the list looks stale, and ads_profile_status to see which profile is currently selected. No parameters needed. Read-only.',
     inputSchema: z.object({})
   }, async () => {
     const ads = runtime();
@@ -104,7 +104,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_refresh_profiles', {
     description:
-      'Refresh Amazon Ads profiles from the linked regional endpoint. Read only.',
+      'Re-fetch the Amazon Ads profile list live from the linked regional Ads endpoint. Use this when ads_list_profiles looks outdated — it pulls fresh profiles instead of the cached session list. No parameters needed. Read-only.',
     inputSchema: z.object({})
   }, async () => {
     const ads = runtime();
@@ -117,7 +117,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_profile_status', {
     description:
-      'Show whether Amazon Ads is linked and which profile is currently selected.',
+      'Show whether Amazon Ads is linked and which profile is currently selected, including that profile\'s details. Use this to confirm the active profile before other Ads calls; use ads_list_profiles to find a different one. Takes an optional profileId, defaulting to the selected profile. Read-only.',
     inputSchema: z.object({
       profileId: z.string().optional()
     })
@@ -134,7 +134,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_list_campaigns', {
-    description: 'List Sponsored Products campaigns for an Ads profile.',
+    description: 'List Sponsored Products campaigns — keyword- and product-targeted ads on Amazon product and search pages — for one Ads profile. Use this to FIND campaigns by filters; use ads_sp_get_campaign only when you already have the campaignId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter; page with pageSize and startIndex. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
@@ -148,7 +148,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_get_campaign', {
-    description: 'Get one Sponsored Products campaign by ID.',
+    description: 'Fetch exactly one Sponsored Products campaign by its campaignId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and campaignId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.union([z.string(),z.number()])
@@ -159,7 +159,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_list_ad_groups', {
-    description: 'List Sponsored Products ad groups for an Ads profile.',
+    description: 'List Sponsored Products ad groups for one Ads profile. Use this to FIND ad groups by filters; use ads_sp_get_ad_group only when you already have the adGroupId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
@@ -174,7 +174,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_get_ad_group', {
-    description: 'Get one Sponsored Products ad group by ID.',
+    description: 'Fetch exactly one Sponsored Products ad group by its adGroupId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and adGroupId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupId: z.union([z.string(),z.number()])
@@ -185,7 +185,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_list_keywords', {
-    description: 'List Sponsored Products keywords for an Ads profile.',
+    description: 'List Sponsored Products keyword targets for one Ads profile. Use this to FIND keywords by filters; use ads_sp_get_keyword only when you already have the keywordId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter, keywordIdFilter, matchTypeFilter (EXACT, PHRASE, BROAD); page with pageSize and startIndex. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
@@ -202,7 +202,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_get_keyword', {
-    description: 'Get one Sponsored Products keyword by ID.',
+    description: 'Fetch exactly one Sponsored Products keyword by its keywordId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and keywordId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       keywordId: z.union([z.string(),z.number()])
@@ -213,7 +213,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_list_targets', {
-    description: 'List Sponsored Products targets for an Ads profile.',
+    description: 'List Sponsored Products product and category targets (ASIN- and category-based targeting) for one Ads profile. Use this to FIND targets by filters; use ads_sp_get_target only when you already have the targetId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
@@ -228,7 +228,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_get_target', {
-    description: 'Get one Sponsored Products target by ID.',
+    description: 'Fetch exactly one Sponsored Products target by its targetId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and targetId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       targetId: z.union([z.string(),z.number()])
@@ -239,7 +239,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_list_product_ads', {
-    description: 'List Sponsored Products product ads for an Ads profile.',
+    description: 'List Sponsored Products product ads (the advertised ASINs) for one Ads profile. Use this to FIND ads by filters; use ads_sp_get_product_ad only when you already have the adId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
@@ -254,7 +254,7 @@ export function registerAdsTools(
   });
 
   server.registerTool('ads_sp_get_product_ad', {
-    description: 'Get one Sponsored Products product ad by ID.',
+    description: 'Fetch exactly one Sponsored Products product ad by its adId. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and adId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adId: z.union([z.string(),z.number()])
@@ -267,7 +267,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_check_program_eligibility', {
     description:
-      'Check advertiser eligibility for Amazon Ads programs through the official Amazon Ads MCP server.',
+      'Check whether an advertiser account is eligible for Amazon Ads programs, optionally skipping billing checks. Use this for advertiser-level program eligibility; use ads_check_product_eligibility for per-product eligibility by ad type. Requires advertiserAccountId; skipAllBillingChecks is optional. Read-only.',
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       skipAllBillingChecks: z.boolean().optional()
@@ -282,7 +282,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_check_product_eligibility', {
     description:
-      'Check product advertising eligibility through the official Amazon Ads MCP server.',
+      'Check whether specific products are eligible to advertise for a given ad type. Use this for per-product checks (sp, sb, or sd); use ads_check_program_eligibility for advertiser-level program eligibility. Requires advertiserAccountId and productDetailsList with at least one product; adType is sp, sb, or sd; locale is optional. Read-only.',
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       productDetailsList: z.array(z.unknown()).min(1),
@@ -301,7 +301,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_create_campaign_report', {
     description:
-      'Create a unified Amazon Ads campaign report through the official Ads MCP reporting workflow. This does not change campaign spend.',
+      'Create a campaign-scoped unified report through the official Amazon Ads reporting workflow; report creation does not change campaign spend. Use this for campaign-scoped reports; use ads_create_report for general reports and ads_retrieve_report to fetch results of reports you already created. Requires advertiserAccountId and a reports array. Read-only.',
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       reports: z.array(z.unknown()).min(1)
@@ -316,7 +316,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_create_report', {
     description:
-      'Create a unified Amazon Ads report through the official Ads MCP reporting workflow. This does not change campaign spend.',
+      'Create a general unified Amazon Ads report through the official Ads reporting workflow; report creation does not change campaign spend. Use this for general reports; use ads_create_campaign_report for campaign-scoped reports and ads_retrieve_report to fetch results. Requires advertiserAccountId and a reports array. Read-only.',
     inputSchema: z.object({
       advertiserAccountId: z.string().min(1),
       reports: z.array(z.unknown()).min(1)
@@ -331,7 +331,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_retrieve_report', {
     description:
-      'Retrieve one or more unified Amazon Ads reports created through the official Ads MCP workflow.',
+      'Fetch the results of one or more already-created unified Amazon Ads reports. Use this only after ads_create_report or ads_create_campaign_report has created a report; it accepts up to 50 reportIds. Requires reportIds (max 50). Read-only.',
     inputSchema: z.object({
       reportIds: z.array(z.string().min(1)).min(1).max(50)
     })
@@ -343,7 +343,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sp_update_campaign', {
     description:
-      'Update Sponsored Products campaign name/state/daily budget. Requires a one-time owner approval token scoped to this tool + seller + profileId, then verifies via read-back.',
+      'Update a Sponsored Products campaign\'s name, state, or daily budget. Find the campaignId first with ads_sp_list_campaigns. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, approved true, and at least one of name, state (ENABLED, PAUSED, ARCHIVED), dailyBudget. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.union([z.string(),z.number()]),
@@ -368,7 +368,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sp_update_ad_group', {
     description:
-      'Update Sponsored Products ad-group name/state/default bid. Requires one-time owner approval and read-back verification.',
+      'Update a Sponsored Products ad group\'s name, state, or default bid. Find the adGroupId first with ads_sp_list_ad_groups. Requires profileId (your Ads account profile — find via ads_list_profiles), adGroupId, approved true, and at least one of name, state (ENABLED, PAUSED, ARCHIVED), defaultBid. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupId: z.union([z.string(),z.number()]),
@@ -393,7 +393,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sp_update_keyword', {
     description:
-      'Update Sponsored Products keyword state/bid. Requires one-time owner approval and read-back verification.',
+      'Update a Sponsored Products keyword\'s state or bid. Find the keywordId first with ads_sp_list_keywords. Requires profileId (your Ads account profile — find via ads_list_profiles), keywordId, approved true, and at least one of state (ENABLED, PAUSED, ARCHIVED) or bid. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       keywordId: z.union([z.string(),z.number()]),
@@ -414,7 +414,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sp_create_keyword', {
     description:
-      'Create a Sponsored Products keyword. Requires one-time owner approval, persistent idempotency, and read-back verification.',
+      'Create one Sponsored Products keyword target in an ad group. Find campaignId and adGroupId first with the SP list tools. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, adGroupId, keywordText, matchType (EXACT, PHRASE, BROAD), approved true; bid and state optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.union([z.string(),z.number()]),
@@ -436,7 +436,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_list_campaigns', {
     description:
-      'List Sponsored Brands campaigns through the current Amazon Ads Unified API (/adsApi/v1/query/campaigns).',
+      'List Sponsored Brands campaigns — brand headline, video, store spotlight, and brand gallery creatives — via the Unified API. Use this to FIND campaigns by filters; use ads_sb_get_campaign only when you already have the campaignId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters include campaignIds, states, names, goals; paginate with nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignIds: z.array(z.string().min(1)).max(10).optional(),
@@ -458,7 +458,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_get_campaign', {
     description:
-      'Get exactly one Sponsored Brands campaign by campaignId through the Unified API.',
+      'Fetch exactly one Sponsored Brands campaign by its campaignId via the Unified API. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and campaignId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.string().min(1)
@@ -473,7 +473,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_update_campaign', {
     description:
-      'Update a Sponsored Brands campaign through the Unified API. Requires one-time owner approval and authoritative query-by-ID read-back verification.',
+      'Update a Sponsored Brands campaign\'s name, state, budget, or bid settings via the Unified API. Find the campaignId first with ads_sb_list_campaigns. Requires profileId, campaignId, approved true, and at least one changed field; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.string().min(1),
@@ -516,7 +516,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_list_ad_groups', {
     description:
-      'List Sponsored Brands ad groups through the current Amazon Ads Unified API.',
+      'List Sponsored Brands ad groups via the Unified API. Use this to FIND ad groups by filters; use ads_sb_get_ad_group only when you already have the adGroupId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters include adGroupIds, campaignIds, states, names; paginate with nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupIds: z.array(z.string().min(1)).max(100).optional(),
@@ -537,7 +537,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_get_ad_group', {
     description:
-      'Get exactly one Sponsored Brands ad group by ID through the Unified API.',
+      'Fetch exactly one Sponsored Brands ad group by its adGroupId via the Unified API. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and adGroupId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupId: z.string().min(1)
@@ -552,7 +552,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_update_ad_group', {
     description:
-      'Update Sponsored Brands ad-group name/state through the Unified API. Requires one-time owner approval and read-back verification.',
+      'Update a Sponsored Brands ad group\'s name or state via the Unified API. Find the adGroupId first with ads_sb_list_ad_groups. Requires profileId (your Ads account profile — find via ads_list_profiles), adGroupId, approved true, and at least one of name or state (ENABLED, PAUSED). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adGroupId: z.string().min(1),
@@ -573,7 +573,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_list_ads', {
     description:
-      'List Sponsored Brands ads through the current Amazon Ads Unified API.',
+      'List Sponsored Brands ads (the creative units inside ad groups) via the Unified API. Use this to FIND ads by filters; use ads_sb_get_ad only when you already have the adId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters include adIds, adGroupIds, campaignIds, states, names; paginate with nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adIds: z.array(z.string().min(1)).max(10).optional(),
@@ -595,7 +595,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_get_ad', {
     description:
-      'Get exactly one Sponsored Brands ad by ID through the Unified API.',
+      'Fetch exactly one Sponsored Brands ad by its adId via the Unified API. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and adId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adId: z.string().min(1)
@@ -610,7 +610,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_update_ad', {
     description:
-      'Update Sponsored Brands ad name/state through the Unified API. Requires one-time owner approval and query-by-ID verification.',
+      'Update a Sponsored Brands ad\'s name or state via the Unified API. Find the adId first with ads_sb_list_ads. Requires profileId (your Ads account profile — find via ads_list_profiles), adId, approved true, and at least one of name or state (ENABLED, PAUSED). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       adId: z.string().min(1),
@@ -631,7 +631,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_list_targets', {
     description:
-      'List Sponsored Brands keyword/product/category/theme targets through the current Amazon Ads Unified API.',
+      'List Sponsored Brands targets — keyword, product, product-category, and theme targets — via the Unified API. Use this to FIND targets by filters; use ads_sb_get_target only when you already have the targetId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters include targetTypes, matchTypes, and negative; paginate with nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       targetIds: z.array(z.string().min(1)).max(100).optional(),
@@ -666,7 +666,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_get_target', {
     description:
-      'Get exactly one Sponsored Brands target by ID through the Unified API.',
+      'Fetch exactly one Sponsored Brands target by its targetId via the Unified API. Use the list tool to FIND by filters; use the get_* tool only when you already have the ID. Requires profileId (your Ads account profile — find via ads_list_profiles) and targetId. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       targetId: z.string().min(1)
@@ -681,7 +681,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_update_target', {
     description:
-      'Update Sponsored Brands target state/bid through the Unified API. Requires one-time owner approval and read-back verification.',
+      'Update a Sponsored Brands target\'s state or bid via the Unified API. Find the targetId first with ads_sb_list_targets. Requires profileId (your Ads account profile — find via ads_list_profiles), targetId, approved true, and at least one of state (ENABLED, PAUSED) or bid. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       targetId: z.string().min(1),
@@ -703,7 +703,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_create_campaign', {
     description:
-      'Create one Sponsored Brands campaign through the current Amazon Ads Unified API. Requires one-time owner approval, mutation idempotency, and exact campaign read-back verification.',
+      'Create one Sponsored Brands campaign via the Unified API. Find the profileId with ads_list_profiles first. Requires profileId, name, costType (CPC, CPM, FIXED_PRICE, VCPM), startDateTime, budgetValue, and approved true; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       name: z.string().min(1),
@@ -744,7 +744,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_create_ad_group', {
     description:
-      'Create one Sponsored Brands ad group through the Unified API. Requires one-time owner approval and exact ad-group read-back verification.',
+      'Create one Sponsored Brands ad group inside a campaign via the Unified API. Find the campaignId first with ads_sb_list_campaigns. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, name, and approved true; state is optional. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       campaignId: z.string().min(1),
@@ -762,7 +762,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_create_target', {
     description:
-      'Create one Sponsored Brands keyword, product-ASIN, or theme target through the Unified API. Requires one-time owner approval and exact target read-back verification.',
+      'Create one Sponsored Brands target via the Unified API: a keyword, product, product-category, or theme target. Find the adGroupId first with ads_sb_list_ad_groups. Requires profileId, kind (KEYWORD, PRODUCT, PRODUCT_CATEGORY, THEME), adGroupId, and approved true; each kind has its own fields (keyword and matchType, or productId). Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema: z.object({
       profileId: z.string().min(1),
       target: z.discriminatedUnion('kind', [
@@ -829,7 +829,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_create_ad', {
     description:
-      'Create one Sponsored Brands Unified API COMPONENT ad using a strictly typed creative format: auto collection, manual collection, product collection, video/brand video, store spotlight, or brand gallery. Requires one-time owner approval and exact ad read-back verification.',
+      'Create one Sponsored Brands ad with a typed creative — auto collection, manual collection, product collection, video, store spotlight, or brand gallery. Find the adGroupId first with ads_sb_list_ad_groups. Requires profileId, adGroupId, name, a creative object for the chosen format, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       adGroupId:z.string().min(1),
@@ -849,7 +849,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_delete_campaign',{
     description:
-      'Delete one Sponsored Brands campaign through the current Unified API. Requires one-time owner approval; verification accepts either no query result or terminal ARCHIVED state.',
+      'Delete one Sponsored Brands campaign via the Unified API. Find the campaignId first with ads_sb_list_campaigns. Requires profileId, campaignId, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       campaignId:z.string().min(1),
@@ -864,7 +864,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_delete_ad_group',{
     description:
-      'Delete one Sponsored Brands ad group through the Unified API. Requires one-time owner approval and terminal read-back verification.',
+      'Delete one Sponsored Brands ad group via the Unified API. Find the adGroupId first with ads_sb_list_ad_groups. Requires profileId, adGroupId, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       adGroupId:z.string().min(1),
@@ -879,7 +879,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_delete_ad',{
     description:
-      'Delete one Sponsored Brands ad through the Unified API. Requires one-time owner approval and terminal read-back verification.',
+      'Delete one Sponsored Brands ad via the Unified API. Find the adId first with ads_sb_list_ads. Requires profileId, adId, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       adId:z.string().min(1),
@@ -894,7 +894,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sb_delete_target',{
     description:
-      'Delete one Sponsored Brands target through the Unified API. Requires one-time owner approval and terminal read-back verification.',
+      'Delete one Sponsored Brands target via the Unified API. Find the targetId first with ads_sb_list_targets. Requires profileId, targetId, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       targetId:z.string().min(1),
@@ -910,7 +910,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_list_campaigns',{
     description:
-      'List current Sponsored Display v3 campaigns from the official /sd/campaigns contract.',
+      'List Sponsored Display campaigns — audience and retargeting display ads shown on and off Amazon. Use this to see current SD campaigns; use ads_sd_create_campaign to add a new one. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
     })
@@ -923,7 +923,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_create_campaign',{
     description:
-      'Create one Sponsored Display v3 campaign using the current official Amazon /sd/campaigns contract. Requires one-time owner approval and campaign read-back verification.',
+      'Create one Sponsored Display campaign using the v3 contract. Find the profileId with ads_list_profiles first. Requires profileId, name, budget, startDate as YYYYMMDD (e.g. 20260901), costType (cpc, vcpm), tactic (T00020, T00030), and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       name:z.string().min(1),
@@ -945,7 +945,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_list_ad_groups',{
     description:
-      'List current Sponsored Display v3 ad groups from /sd/adGroups.',
+      'List Sponsored Display ad groups. Use this to see current SD ad groups; use ads_sd_create_ad_group to add a new one. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
     })
@@ -958,7 +958,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_create_ad_group',{
     description:
-      'Create one Sponsored Display v3 IMAGE ad group using the official Amazon example contract. Requires one-time owner approval and ad-group read-back verification.',
+      'Create one Sponsored Display image ad group inside a campaign. Find the campaignId first with ads_sd_list_campaigns. Requires profileId, campaignId (digits only), name, defaultBid, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       campaignId:z.string().regex(/^\d+$/),
@@ -979,7 +979,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_list_product_ads',{
     description:
-      'List Sponsored Display v3 product/display ads from the current official /sd/productAds contract. This is read-only until seller-specific create payloads are fully verified.',
+      'List Sponsored Display product and display ads. This tool is read-only; creation is not yet enabled for SD product ads. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
     })
@@ -992,7 +992,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_list_targets',{
     description:
-      'List Sponsored Display v3 targets from the current official /sd/targets contract.',
+      'List Sponsored Display targets. Use this to FIND existing targets; use ads_sd_create_audience_target to add a new audience target. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1)
     })
@@ -1005,7 +1005,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_create_audience_target',{
     description:
-      'Create one Sponsored Display manual audience target using the official audience/audienceSameAs expression shape. Requires one-time owner approval and exact target read-back verification.',
+      'Create one Sponsored Display manual audience target in an ad group. Find the adGroupId first with ads_sd_list_ad_groups and audience IDs with ads_sd_list_audience_taxonomy. Requires profileId, adGroupId (digits only), audienceId, bid, and approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       adGroupId:z.string().regex(/^\d+$/),
@@ -1024,7 +1024,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_sd_list_audience_taxonomy',{
     description:
-      'List Sponsored Display audience taxonomy categories using /audiences/taxonomy/list with adType SD.',
+      'List Sponsored Display audience taxonomy categories to browse available audiences. Use this to FIND audience IDs before creating an audience target with ads_sd_create_audience_target. Requires profileId (your Ads account profile — find via ads_list_profiles); categoryPath is optional for drilling into subcategories. Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       categoryPath:z.array(z.string().min(1)).max(20).optional()

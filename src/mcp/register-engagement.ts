@@ -16,12 +16,12 @@ import {
 
 export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRuntime):void {
   server.registerTool('get_messaging_actions',{
-    description:'Get Amazon-allowed buyer messaging actions for an order.',
+    description:'List the Amazon-allowed messaging actions for one order, such as order updates or delay notices. Use this to FIND an allowed action first; call send_messaging_action or its attachments variant to actually send it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and amazonOrderId. Read-only.',
     inputSchema:z.object({marketplaceId:z.string().min(1),amazonOrderId:z.string().min(1)})
   },async input=>toolResult(await runtime().messaging.getActionsForOrder(input.marketplaceId,input.amazonOrderId)));
 
   server.registerTool('send_messaging_action',{
-    description:'Execute an Amazon-provided Messaging API action href. Requires approved=true.',
+    description:'Send a message to a buyer by executing an action href returned by get_messaging_actions. Use get_messaging_actions first to FIND the correct action; this tool only executes it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), actionHref, the message body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       actionHref:z.string().min(1),
@@ -31,39 +31,39 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().messaging.sendAllowedAction(input.marketplaceId,input.actionHref,input.body,input.approved)));
 
   server.registerTool('get_solicitation_actions',{
-    description:'Get available solicitation actions for an order.',
+    description:'List the solicitation actions Amazon allows for one order, such as product-review or seller-feedback requests. Use this to FIND an allowed solicitation first; call send_solicitation_action to actually send it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and amazonOrderId. Read-only.',
     inputSchema:z.object({marketplaceId:z.string().min(1),amazonOrderId:z.string().min(1)})
   },async input=>toolResult(await runtime().solicitations.getActionsForOrder(input.marketplaceId,input.amazonOrderId)));
 
   server.registerTool('send_solicitation_action',{
-    description:'Execute an Amazon-provided solicitation action. Requires approved=true.',
+    description:'Execute a solicitation action href returned by get_solicitation_actions to send a review or feedback request. Use get_solicitation_actions first to FIND the allowed action; this tool only executes it. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), actionHref, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({marketplaceId:z.string().min(1),actionHref:z.string().min(1),approved:z.literal(true)})
   },async input=>toolResult(await runtime().solicitations.sendAllowedAction(input.marketplaceId,input.actionHref,input.approved)));
 
   server.registerTool('search_aplus_content',{
-    description:'Search A+ Content documents.',
+    description:'Search the seller\'s A+ Content documents. Use this to FIND documents; use get_aplus_content only when you already have the contentReferenceKey. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com); paginate with pageToken. Read-only.',
     inputSchema:z.object({marketplaceId:z.string().min(1),pageToken:z.string().optional()})
   },async input=>toolResult(await runtime().aplus.search(input.marketplaceId,input.pageToken)));
 
   server.registerTool('create_aplus_content',{
-    description:'Create A+ Content document. Requires approved=true.',
+    description:'Create a new A+ Content brand document. This creates the document only; link ASINs with set_aplus_asins and publish with submit_aplus_approval. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), the document body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({marketplaceId:z.string().min(1),body:aplusContentDocumentBodySchema,approved:z.literal(true)})
   },async input=>toolResult(await runtime().aplus.create(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('create_data_kiosk_query',{
-    description:'Create a Data Kiosk GraphQL query.',
+    description:'Define a Data Kiosk GraphQL analytics query without running it. To run a query asynchronously use start_data_kiosk_query_job; to inspect saved queries use list_data_kiosk_queries. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the GraphQL query string. Read-only.',
     inputSchema:z.object({marketplaceId:z.string().min(1),query:z.string().min(1)})
   },async input=>toolResult(await runtime().dataKiosk.create(input.marketplaceId,input.query)));
 
   server.registerTool('list_replenishment_offer_metrics',{
-    description:'Get Subscribe & Save/Replenishment offer metrics with the official request schema.',
+    description:'Fetch Subscribe and Save offer-level replenishment metrics using the official request schema. Use this for per-offer metrics; get_replenishment_partner_metrics is the selling-partner-level counterpart. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the request body; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:replenishmentOfferMetricsBodySchema
     })
   },async input=>toolResult(await runtime().replenishment.listOfferMetrics(input.marketplaceId,input.body)));
   server.registerTool('list_notification_subscriptions',{
-    description:'List subscriptions for one notification type, including filter-expression variants.',
+    description:'List subscriptions registered for one notification type, including filter-expression variants. Use this to FIND a subscription; use get_notification_subscription only when you already have the type and payload version. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and notificationType; paginate with nextToken. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),notificationType:z.string().min(1),payloadVersion:z.string().optional(),
       pageSize:z.number().int().min(30).max(100).optional(),nextToken:z.string().optional()
@@ -71,14 +71,14 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().notificationSubscriptions.list(input.marketplaceId,input)));
 
   server.registerTool('get_notification_subscription',{
-    description:'Get the subscription for a notification type/payload version.',
+    description:'Fetch one notification subscription for a notification type and payload version. Use list_notification_subscriptions to FIND subscriptions by filters first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and notificationType; optional payloadVersion. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),notificationType:z.string().min(1),payloadVersion:z.string().optional()
     })
   },async input=>toolResult(await runtime().notificationSubscriptions.get(input.marketplaceId,input.notificationType,input.payloadVersion)));
 
   server.registerTool('create_notification_subscription',{
-    description:'Create a notification subscription. Supports current filterExpression. Requires approved=true.',
+    description:'Register a new subscription that routes one notification type to a destination. This is a configuration change; use the list and get tools to inspect existing subscriptions. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), notificationType, destinationId, optional filterExpression, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),notificationType:z.string().min(1),destinationId:z.string().min(1),
       payloadVersion:z.string().optional(),eventFilter:z.record(z.unknown()).optional(),filterExpression:z.string().optional(),
@@ -87,7 +87,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().notificationSubscriptions.create(input.marketplaceId,input)));
 
   server.registerTool('delete_notification_subscription',{
-    description:'Delete a notification subscription. Requires approved=true.',
+    description:'Remove a notification subscription so Amazon stops delivering that type to its destination. Use list_notification_subscriptions to FIND the subscription first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), notificationType, subscriptionId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),notificationType:z.string().min(1),subscriptionId:z.string().min(1),approved:z.literal(true)
     })
@@ -96,17 +96,17 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('list_notification_destinations',{
-    description:'List grantless Notifications API destinations.',
+    description:'List the grantless notification destinations, e.g. SQS queues, that Amazon can deliver events to. Use this to FIND a destination; use get_notification_destination only when you already have the destinationId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com). Read-only.',
     inputSchema:z.object({marketplaceId:z.string().min(1)})
   },async input=>toolResult(await runtime().notificationDestinations.list(input.marketplaceId)));
 
   server.registerTool('get_notification_destination',{
-    description:'Get one grantless Notifications API destination.',
+    description:'Fetch one grantless notification destination by ID. Use list_notification_destinations to FIND destinations first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and destinationId. Read-only.',
     inputSchema:z.object({marketplaceId:z.string().min(1),destinationId:z.string().min(1)})
   },async input=>toolResult(await runtime().notificationDestinations.get(input.marketplaceId,input.destinationId)));
 
   server.registerTool('create_notification_destination',{
-    description:'Create a grantless Notifications destination. Requires one-time owner approval.',
+    description:'Create a grantless notification destination, e.g. an SQS queue Amazon pushes events to. Destinations receive events; subscriptions route a notification type to a destination. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), the destination body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:notificationDestinationBodySchema,
@@ -115,13 +115,13 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().notificationDestinations.create(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('delete_notification_destination',{
-    description:'Delete a grantless Notifications destination. Requires approved=true.',
+    description:'Delete a grantless notification destination. Use list_notification_destinations to FIND the destination first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), destinationId, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({marketplaceId:z.string().min(1),destinationId:z.string().min(1),approved:z.literal(true)})
   },async input=>toolResult(await runtime().notificationDestinations.delete(input.marketplaceId,input.destinationId,input.approved)));
 
 
   server.registerTool('list_notification_events',{
-    description:'List durable seller-scoped notification events ingested from Amazon SQS.',
+    description:'List durable seller-scoped notification events ingested from Amazon SQS. These are stored local events, not live Amazon data; use get_notification_event only when you already have the event fingerprint ID. Optional status filter (pending, processing, succeeded, failed, dead-letter) and limit. Read-only.',
     inputSchema:z.object({
       status:z.enum(['pending','processing','succeeded','failed','dead-letter']).optional(),
       limit:z.number().int().min(1).max(500).optional(),
@@ -130,13 +130,13 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   },async input=>toolResult(await runtime().notificationEvents.list(input)));
 
   server.registerTool('get_notification_event',{
-    description:'Get one durable Amazon notification event by fingerprint ID.',
+    description:'Fetch one durable notification event by its fingerprint event ID. Use list_notification_events to FIND events by status first. Requires eventId. Read-only.',
     inputSchema:z.object({eventId:z.string().min(1)})
   },async input=>toolResult(await runtime().notificationEvents.get(input.eventId)));
 
 
   server.registerTool('start_data_kiosk_query_job',{
-    description:'Start a durable Data Kiosk query job and return immediately with a local jobId + Amazon queryId.',
+    description:'Run a Data Kiosk GraphQL analytics query as a durable local async job and return immediately with a local jobId. Poll progress with refresh_data_kiosk_query_job and inspect the job with get_async_job. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the GraphQL query string. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       query:z.string().min(1)
@@ -147,12 +147,12 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('refresh_data_kiosk_query_job',{
-    description:'Refresh a durable Data Kiosk job from Amazon and persist its latest status/document metadata.',
+    description:'Poll a running Data Kiosk job from Amazon and persist its latest status and document metadata. Launch the job with start_data_kiosk_query_job; inspect it anytime with get_async_job. Requires jobId (UUID). Read-only.',
     inputSchema:z.object({jobId:z.string().uuid()})
   },async input=>toolResult(await runtime().asyncJobs.refreshDataKioskJob(input.jobId)));
 
   server.registerTool('get_async_job',{
-    description:'Get a seller-scoped durable local async job by jobId.',
+    description:'Fetch a durable seller-scoped local async job by jobId, e.g. a Data Kiosk query job. This only reads job state; launch with start_data_kiosk_query_job and refresh with refresh_data_kiosk_query_job. Requires jobId (UUID). Read-only.',
     inputSchema:z.object({jobId:z.string().uuid()})
   },async input=>toolResult(await runtime().asyncJobs.get(input.jobId)));
 
@@ -215,7 +215,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
 
   server.registerTool('send_messaging_action_with_attachments',{
     description:
-      'Safely upload 1-5 attachments through the Uploads API and send an Amazon-advertised Messaging action. Supports confirmCustomizationDetails, legalDisclosure, warranty, digitalAccessKey, and invoice. Requires a one-time owner approval token scoped to this tool + seller + marketplace.',
+      'Send a buyer message with 1-5 file attachments uploaded through the Uploads API for one of five action types: confirmCustomizationDetails, legalDisclosure, warranty, digitalAccessKey, or invoice. Prefer this over send_messaging_action when files must be included. Requires marketplaceId, amazonOrderId, actionType, body, attachments, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:messagingAttachmentInput
   },async input=>toolResult(await runtime().messagingAttachments.send(
     input.marketplaceId,
@@ -228,7 +228,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
 
 
   server.registerTool('get_aplus_content',{
-    description:'Get an A+ Content document by content reference key.',
+    description:'Fetch one A+ Content document by its content reference key. Use search_aplus_content to FIND documents by filters first. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and contentReferenceKey. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       contentReferenceKey:z.string().min(1),
@@ -241,7 +241,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('update_aplus_content',{
-    description:'Update an A+ Content document. Requires one-time owner approval.',
+    description:'Update an existing A+ Content document identified by its content reference key. Use search_aplus_content to FIND the document; create_aplus_content is for new documents. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), contentReferenceKey, the document body, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       contentReferenceKey:z.string().min(1),
@@ -253,7 +253,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('set_aplus_asins',{
-    description:'Set ASIN relations for an A+ Content document. Requires one-time owner approval.',
+    description:'Link ASINs to an A+ Content document, replacing its current ASIN set. Use search_aplus_content to FIND the document and list_aplus_asin_relations to inspect current links. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), contentReferenceKey, asinSet, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       contentReferenceKey:z.string().min(1),
@@ -265,7 +265,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('submit_aplus_approval',{
-    description:'Submit A+ Content for Amazon approval. High-risk write; requires one-time owner approval.',
+    description:'Submit a finished A+ Content document to Amazon for approval to go live. Use this only after the document and its ASIN links are final; it is the high-risk publish step. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com), contentReferenceKey, and approved=true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       contentReferenceKey:z.string().min(1),
@@ -276,7 +276,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('get_data_kiosk_query',{
-    description:'Get one Data Kiosk query by Amazon queryId.',
+    description:'Fetch one Data Kiosk query by its Amazon queryId. Use list_data_kiosk_queries to FIND queries first; run a query with start_data_kiosk_query_job. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and queryId. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       queryId:z.string().min(1)
@@ -286,7 +286,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('list_data_kiosk_queries',{
-    description:'List Data Kiosk queries.',
+    description:'List the seller\'s Data Kiosk queries. Use this to FIND queries; use get_data_kiosk_query only when you already have the queryId. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com); paginate with paginationToken. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       paginationToken:z.string().optional()
@@ -296,7 +296,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
   )));
 
   server.registerTool('get_replenishment_partner_metrics',{
-    description:'Get Subscribe & Save/Replenishment selling-partner metrics with the official request schema.',
+    description:'Fetch Subscribe and Save selling-partner-level replenishment metrics using the official request schema. Use this for partner-level metrics; list_replenishment_offer_metrics is the per-offer counterpart. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and the request body; dates in ISO 8601, e.g. 2026-09-01T00:00:00Z. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       body:replenishmentPartnerMetricsBodySchema
@@ -307,7 +307,7 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
 
 
   server.registerTool('list_aplus_asin_relations',{
-    description:'List ASIN relations for an A+ Content document.',
+    description:'List the ASINs linked to an A+ Content document. Use set_aplus_asins to change these links; use search_aplus_content to FIND documents. Requires marketplaceId (e.g. ATVPDKIKX0DER for amazon.com) and contentReferenceKey; paginate with pageToken. Read-only.',
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       contentReferenceKey:z.string().min(1),
