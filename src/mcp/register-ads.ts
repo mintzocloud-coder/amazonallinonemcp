@@ -351,4 +351,271 @@ export function registerAdsTools(
     ));
   });
 
+
+  server.registerTool('ads_sb_list_campaigns', {
+    description:
+      'List Sponsored Brands campaigns through the current Amazon Ads Unified API (/adsApi/v1/query/campaigns).',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignIds: z.array(z.string().min(1)).max(10).optional(),
+      states: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).max(3).optional(),
+      goals: z.array(z.enum(['AWARENESS','CONSIDERATION','CONVERSIONS'])).max(3).optional(),
+      names: z.array(z.string().min(1)).max(100).optional(),
+      nameMatchType: z.enum(['BROAD_MATCH','EXACT_MATCH']).optional(),
+      portfolioIds: z.array(z.string().min(1)).max(10).optional(),
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.listCampaigns(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_get_campaign', {
+    description:
+      'Get exactly one Sponsored Brands campaign by campaignId through the Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignId: z.string().min(1)
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.getCampaign(
+      input.profileId,
+      input.campaignId
+    ));
+  });
+
+  server.registerTool('ads_sb_update_campaign', {
+    description:
+      'Update a Sponsored Brands campaign through the Unified API. Requires one-time owner approval and authoritative query-by-ID read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignId: z.string().min(1),
+      name: z.string().min(1).optional(),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      startDateTime: z.string().datetime().optional(),
+      endDateTime: z.string().datetime().nullable().optional(),
+      portfolioId: z.string().nullable().optional(),
+      budgetValue: z.number().positive().optional(),
+      budgetRecurrence: z.enum(['DAILY','LIFETIME']).optional(),
+      bidStrategy: z.enum(['MANUAL','SALES_UP_AND_DOWN']).optional(),
+      placementBidAdjustments: z.array(z.object({
+        placement: z.enum([
+          'HOME_PAGE',
+          'PRODUCT_PAGE',
+          'REST_OF_SEARCH',
+          'TOP_OF_SEARCH'
+        ]),
+        percentage: z.number().int()
+      }).strict()).max(4).optional(),
+      approved: z.literal(true)
+    }).refine(value =>
+      value.name !== undefined ||
+      value.state !== undefined ||
+      value.startDateTime !== undefined ||
+      value.endDateTime !== undefined ||
+      value.portfolioId !== undefined ||
+      value.budgetValue !== undefined ||
+      value.bidStrategy !== undefined ||
+      value.placementBidAdjustments !== undefined,
+      {message:'At least one campaign field must be changed'}
+    )
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.updateCampaign(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_list_ad_groups', {
+    description:
+      'List Sponsored Brands ad groups through the current Amazon Ads Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adGroupIds: z.array(z.string().min(1)).max(100).optional(),
+      campaignIds: z.array(z.string().min(1)).max(100).optional(),
+      states: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).max(3).optional(),
+      names: z.array(z.string().min(1)).max(100).optional(),
+      nameMatchType: z.enum(['BROAD_MATCH','EXACT_MATCH']).optional(),
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.listAdGroups(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_get_ad_group', {
+    description:
+      'Get exactly one Sponsored Brands ad group by ID through the Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adGroupId: z.string().min(1)
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.getAdGroup(
+      input.profileId,
+      input.adGroupId
+    ));
+  });
+
+  server.registerTool('ads_sb_update_ad_group', {
+    description:
+      'Update Sponsored Brands ad-group name/state through the Unified API. Requires one-time owner approval and read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adGroupId: z.string().min(1),
+      name: z.string().min(1).optional(),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      approved: z.literal(true)
+    }).refine(
+      value => value.name !== undefined || value.state !== undefined,
+      {message:'At least one ad-group field must be changed'}
+    )
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.updateAdGroup(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_list_ads', {
+    description:
+      'List Sponsored Brands ads through the current Amazon Ads Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adIds: z.array(z.string().min(1)).max(10).optional(),
+      adGroupIds: z.array(z.string().min(1)).max(10).optional(),
+      campaignIds: z.array(z.string().min(1)).max(10).optional(),
+      states: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).max(3).optional(),
+      names: z.array(z.string().min(1)).max(10).optional(),
+      nameMatchType: z.enum(['BROAD_MATCH','EXACT_MATCH']).optional(),
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.listAds(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_get_ad', {
+    description:
+      'Get exactly one Sponsored Brands ad by ID through the Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adId: z.string().min(1)
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.getAd(
+      input.profileId,
+      input.adId
+    ));
+  });
+
+  server.registerTool('ads_sb_update_ad', {
+    description:
+      'Update Sponsored Brands ad name/state through the Unified API. Requires one-time owner approval and query-by-ID verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adId: z.string().min(1),
+      name: z.string().min(1).optional(),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      approved: z.literal(true)
+    }).refine(
+      value => value.name !== undefined || value.state !== undefined,
+      {message:'At least one ad field must be changed'}
+    )
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.updateAd(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_list_targets', {
+    description:
+      'List Sponsored Brands keyword/product/category/theme targets through the current Amazon Ads Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      targetIds: z.array(z.string().min(1)).max(100).optional(),
+      adGroupIds: z.array(z.string().min(1)).max(100).optional(),
+      campaignIds: z.array(z.string().min(1)).max(100).optional(),
+      states: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).max(3).optional(),
+      targetTypes: z.array(z.enum([
+        'KEYWORD',
+        'PRODUCT',
+        'PRODUCT_CATEGORY',
+        'THEME'
+      ])).max(4).optional(),
+      matchTypes: z.array(z.enum([
+        'BROAD',
+        'EXACT',
+        'PHRASE',
+        'PRODUCT_EXACT',
+        'KEYWORDS_RELATED_TO_YOUR_BRAND',
+        'KEYWORDS_RELATED_TO_YOUR_LANDING_PAGES'
+      ])).max(10).optional(),
+      negative: z.boolean().optional(),
+      maxResults: z.number().int().min(1).max(5000).optional(),
+      nextToken: z.string().optional()
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.listTargets(
+      input.profileId,
+      input
+    ));
+  });
+
+  server.registerTool('ads_sb_get_target', {
+    description:
+      'Get exactly one Sponsored Brands target by ID through the Unified API.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      targetId: z.string().min(1)
+    })
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.getTarget(
+      input.profileId,
+      input.targetId
+    ));
+  });
+
+  server.registerTool('ads_sb_update_target', {
+    description:
+      'Update Sponsored Brands target state/bid through the Unified API. Requires one-time owner approval and read-back verification.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      targetId: z.string().min(1),
+      state: z.enum(['ENABLED','PAUSED']).optional(),
+      bid: z.number().positive().optional(),
+      approved: z.literal(true)
+    }).refine(
+      value => value.state !== undefined || value.bid !== undefined,
+      {message:'At least one target field must be changed'}
+    )
+  }, async input => {
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.updateTarget(
+      input.profileId,
+      input
+    ));
+  });
+
 }
