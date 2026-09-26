@@ -54,5 +54,6 @@ This repo ships [Agent Skills](https://modelcontextprotocol.io/docs/develop/buil
 | `amazon-seller-ops` | Daily seller operations: inventory, orders, listings, pricing, FBA, ads. Read → analyze → recommend → approve → execute. |
 | `competitor-research` | Legal competitor intelligence (`competitor_*` tools): current BSR, Featured Offer signals, offer counts, prospective history. Explicitly does **not** claim keyword rank at scale or review velocity — those return "unavailable" honestly. |
 | `ceo-mode` | Autonomous seller-account operation: one-time setup interview (goals, thresholds, approval boundaries), then scheduled monitoring loops, proactive alerts, and approval-gated actions. Works with Muse directly and via ChatGPT Scheduled Tasks — see `ceo-mode/` for ready-to-paste task templates. |
+| `growth-loop` | Autonomous sales growth — the attack layer above CEO Mode. Weekly compounding flywheel: harvest converting search terms from your own ad data → listing rewrites → organic rank → lower ACOS → reinvest. Plus ad-waste killing, Buy Box defense, never-stockout and review engine. All changes are proposals; you approve. See `growth-loop/`. |
 
 Skills follow the open Agent Skills format (YAML frontmatter `name` + `description`, kebab-case names matching directory names, progressive disclosure). `tests/skills.test.ts` validates the format on every run.
