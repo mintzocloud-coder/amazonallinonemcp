@@ -216,4 +216,99 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),approved:z.literal(true)})
   },async input=>toolResult(await runtime().merchantFulfillment.cancelShipment(input.marketplaceId,input.shipmentId,input.approved)));
 
+  server.registerTool('shipping_direct_purchase',{
+    description:'Direct-purchase an Amazon Shipping v2 shipment. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().shipping.directPurchaseShipment(input.marketplaceId,input.body,input.approved,input.shippingBusinessId)));
+
+  server.registerTool('shipping_one_click',{
+    description:'Create Amazon Shipping v2 one-click shipment. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().shipping.oneClickShipment(input.marketplaceId,input.body,input.approved,input.shippingBusinessId)));
+
+  server.registerTool('shipping_get_tracking',{
+    description:'Get Amazon Shipping v2 tracking information.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({}),shippingBusinessId:z.string().optional()})
+  },async input=>toolResult(await runtime().shipping.getTracking(input.marketplaceId,input.query,input.shippingBusinessId)));
+
+  server.registerTool('shipping_get_documents',{
+    description:'Get Amazon Shipping v2 shipment documents.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({}),shippingBusinessId:z.string().optional()})
+  },async input=>toolResult(await runtime().shipping.getShipmentDocuments(input.marketplaceId,input.shipmentId,input.query,input.shippingBusinessId)));
+
+  server.registerTool('shipping_cancel_shipment',{
+    description:'Cancel Amazon Shipping v2 shipment. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),shippingBusinessId:z.string().optional(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().shipping.cancelShipment(input.marketplaceId,input.shipmentId,input.approved,input.shippingBusinessId)));
+
+  server.registerTool('shipping_get_additional_inputs',{
+    description:'Get Shipping v2 additional-input schema for shipment purchase.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])),shippingBusinessId:z.string().optional()})
+  },async input=>toolResult(await runtime().shipping.getAdditionalInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
+
+  server.registerTool('shipping_get_carrier_account_form_inputs',{
+    description:'Get Shipping v2 carrier-account form inputs.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])),shippingBusinessId:z.string().optional()})
+  },async input=>toolResult(await runtime().shipping.getCarrierAccountFormInputs(input.marketplaceId,input.query,input.shippingBusinessId)));
+
+  server.registerTool('shipping_get_carrier_accounts',{
+    description:'Get Shipping v2 carrier accounts.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),shippingBusinessId:z.string().optional()})
+  },async input=>toolResult(await runtime().shipping.getCarrierAccounts(input.marketplaceId,input.body,input.shippingBusinessId)));
+
+  server.registerTool('easy_ship_list_handover_slots',{
+    description:'List Easy Ship handover slots.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().easyShip.listHandoverSlots(input.marketplaceId,input.body)));
+
+  server.registerTool('easy_ship_get_scheduled_package',{
+    description:'Get Easy Ship scheduled package.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()]))})
+  },async input=>toolResult(await runtime().easyShip.getScheduledPackage(input.marketplaceId,input.query)));
+
+  server.registerTool('easy_ship_update_scheduled_packages',{
+    description:'Update Easy Ship scheduled package(s). Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().easyShip.updateScheduledPackages(input.marketplaceId,input.body,input.approved)));
+
+  server.registerTool('easy_ship_create_bulk_packages',{
+    description:'Create Easy Ship packages in bulk. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().easyShip.createScheduledPackageBulk(input.marketplaceId,input.body,input.approved)));
+
+  server.registerTool('external_fulfillment_list_shipments',{
+    description:'List External Fulfillment shipments.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})})
+  },async input=>toolResult(await runtime().externalFulfillment.listShipments(input.marketplaceId,input.query)));
+
+  server.registerTool('external_fulfillment_get_shipment',{
+    description:'Get one External Fulfillment shipment.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)})
+  },async input=>toolResult(await runtime().externalFulfillment.getShipment(input.marketplaceId,input.shipmentId)));
+
+  server.registerTool('external_fulfillment_process_shipment',{
+    description:'Process an External Fulfillment shipment. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().externalFulfillment.processShipment(input.marketplaceId,input.shipmentId,input.body,input.approved)));
+
+  server.registerTool('external_fulfillment_create_packages',{
+    description:'Create External Fulfillment shipment packages. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().externalFulfillment.createPackages(input.marketplaceId,input.shipmentId,input.body,input.approved)));
+
+  server.registerTool('external_fulfillment_batch_inventory',{
+    description:'Retrieve External Fulfillment inventory in batch.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
+  },async input=>toolResult(await runtime().externalFulfillment.batchInventory(input.marketplaceId,input.body)));
+
+  server.registerTool('external_fulfillment_list_returns',{
+    description:'List External Fulfillment returns.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})})
+  },async input=>toolResult(await runtime().externalFulfillment.listReturns(input.marketplaceId,input.query)));
+
+  server.registerTool('external_fulfillment_get_return',{
+    description:'Get one External Fulfillment return.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),returnId:z.string().min(1)})
+  },async input=>toolResult(await runtime().externalFulfillment.getReturn(input.marketplaceId,input.returnId)));
+
 }
