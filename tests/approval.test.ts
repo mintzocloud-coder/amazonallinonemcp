@@ -46,4 +46,25 @@ describe('ApprovalAuthority',()=>{
       await rm(dir,{recursive:true,force:true});
     }
   });
+
+  it('scopes an Ads approval token to a profile ID',async()=>{
+    const dir=await mkdtemp(join(tmpdir(),'amazon-mcp-approval-'));
+    try{
+      const authority=new ApprovalAuthority(Buffer.alloc(32,7),join(dir,'replay.json'));
+      const issued=authority.issue({
+        toolName:'ads_sp_update_campaign',
+        sellerId:'SELLER1',
+        scopeId:'PROFILE123'
+      });
+
+      const grant=await authority.verifyAndConsume(issued.token,{
+        toolName:'ads_sp_update_campaign',
+        sellerId:'SELLER1',
+        scopeId:'PROFILE123'
+      });
+      expect(grant.scopeId).toBe('PROFILE123');
+    }finally{
+      await rm(dir,{recursive:true,force:true});
+    }
+  });
 });
