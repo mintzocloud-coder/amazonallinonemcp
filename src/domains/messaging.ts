@@ -2,6 +2,7 @@ import type { AmazonClient } from '../core/amazon-client.js';
 import type { OperationDescriptor } from '../core/types.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 import {
+  validateAttachmentMessagingBody,
   validateGenericMessagingBody
 } from './messaging-contracts.js';
 
@@ -99,17 +100,54 @@ export class MessagingService {
       actionHref,
       'https://sellingpartnerapi-na.amazon.com'
     );
+    const {actionName}=parseActionPath(parsed.pathname);
+    const validatedBody=validateGenericMessagingBody(
+      actionName,
+      body
+    );
 
+    return this.executeAdvertisedAction(
+      marketplaceId,
+      parsed.pathname,
+      validatedBody,
+      approved
+    );
+  }
+
+  async sendAttachmentAction(
+    marketplaceId:string,
+    actionHref:string,
+    body:unknown,
+    approved=false
+  ) {
+    const parsed=new URL(
+      actionHref,
+      'https://sellingpartnerapi-na.amazon.com'
+    );
+    const {actionName}=parseActionPath(parsed.pathname);
+    const validatedBody=validateAttachmentMessagingBody(
+      actionName,
+      body
+    );
+
+    return this.executeAdvertisedAction(
+      marketplaceId,
+      parsed.pathname,
+      validatedBody,
+      approved
+    );
+  }
+
+  private async executeAdvertisedAction(
+    marketplaceId:string,
+    pathname:string,
+    body:Record<string,unknown>,
+    approved:boolean
+  ) {
     const {
       amazonOrderId,
       actionName
-    }=parseActionPath(parsed.pathname);
-
-    const validatedBody=
-      validateGenericMessagingBody(
-        actionName,
-        body
-      );
+    }=parseActionPath(pathname);
 
     const advertised=
       await this.getActionsForOrder(
@@ -122,14 +160,12 @@ export class MessagingService {
         .map(normalizePath)
     );
 
-    if(!allowedPaths.has(parsed.pathname)){
+    if(!allowedPaths.has(pathname)){
       throw new Error(
         'Amazon did not advertise this Messaging action for the order'
       );
     }
 
-    // Approval is checked immediately before the consequential POST,
-    // after Amazon-advertised action discovery and body validation.
     assertExecutionAllowed({
       risk:'high-risk-write',
       approved
@@ -141,7 +177,7 @@ export class MessagingService {
         actionName+
         '.v1',
       method:'POST',
-      path:parsed.pathname,
+      path:pathname,
       risk:'high-risk-write',
       defaultRatePerSecond:1,
       defaultBurst:5
@@ -154,7 +190,7 @@ export class MessagingService {
         query:{
           marketplaceIds:marketplaceId
         },
-        body:validatedBody
+        body
       }
     );
   }
