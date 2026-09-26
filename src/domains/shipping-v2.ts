@@ -144,7 +144,7 @@ export class ShippingV2Service {
     body:unknown,
     approved=false,
     shippingBusinessId?:string,
-    idempotencyKey=randomUUID(),
+    idempotencyKey:string=randomUUID(),
     locale?:string
   ) {
     assertExecutionAllowed({
@@ -198,7 +198,7 @@ export class ShippingV2Service {
     body:unknown,
     approved=false,
     shippingBusinessId?:string,
-    idempotencyKey=randomUUID()
+    idempotencyKey:string=randomUUID()
   ) {
     assertExecutionAllowed({
       risk:'high-risk-write',
