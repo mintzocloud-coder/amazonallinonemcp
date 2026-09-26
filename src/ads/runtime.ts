@@ -3,6 +3,7 @@ import { FileIdempotencyStore } from '../core/idempotency.js';
 import { AdsClient } from './client.js';
 import { requireAdsSession, type AdsSession } from './context.js';
 import { AdsTokenManager } from './token-manager.js';
+import { SponsoredProductsReadService } from './sp-read.js';
 
 export interface AdsAppConfig {
   clientId: string;
@@ -59,7 +60,8 @@ export function createAdsRuntimeForSession(
 
   return {
     session,
-    client
+    client,
+    sponsoredProducts: new SponsoredProductsReadService(client)
   };
 }
 
