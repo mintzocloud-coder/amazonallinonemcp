@@ -1,0 +1,142 @@
+# Marketplace-aware festival calendar for Festival Autopilot.
+# The AI MUST resolve exact dates for the CURRENT year at runtime (web search / date tools)
+# for every movable festival before starting a countdown. Never trust a memorized date.
+# Fields: name | type (religious / sale_event / season) | timing hint | date_rule |
+#          hot_categories | notes
+
+marketplaces:
+
+  IN:
+    display: "India (amazon.in / Flipkart)"
+    festivals:
+      - name: "Diwali (+ Dhanteras, 2 days before)"
+        type: religious
+        timing: "Oct/Nov"
+        date_rule: "movable — RESOLVE at runtime (Hindu calendar)"
+        hot_categories: ["electronics", "home & kitchen", "fashion", "jewellery", "gifting", "sweets-packaging"]
+        notes: "India's biggest shopping peak. Dhanteras = gold/jewellery + high-ticket buying day."
+      - name: "Great Indian Festival / Big Billion Days"
+        type: sale_event
+        timing: "Oct (around Diwali)"
+        date_rule: "announced by Amazon/Flipkart — RESOLVE at runtime"
+        hot_categories: ["all"]
+        notes: "Marketplace sale events — often bigger than the festival itself. Deal/coupon submissions have deadlines weeks ahead."
+      - name: "Navratri + Durga Puja / Dussehra"
+        type: religious
+        timing: "Sep/Oct"
+        date_rule: "movable — RESOLVE at runtime"
+        hot_categories: ["fashion", "ethnic wear", "home decor", "puja essentials"]
+        notes: "East India (Durga Puja) = major fashion/gifting spike."
+      - name: "Wedding season"
+        type: season
+        timing: "Nov–Feb"
+        date_rule: "season window"
+        hot_categories: ["ethnic fashion", "jewellery", "home", "gifting"]
+        notes: "Long tail — sustained demand, not a spike."
+      - name: "Raksha Bandhan"
+        type: religious
+        timing: "Aug"
+        date_rule: "movable — RESOLVE at runtime"
+        hot_categories: ["gifting", "sweets-packaging", "fashion"]
+      - name: "Holi"
+        type: religious
+        timing: "Mar"
+        date_rule: "movable — RESOLVE at runtime"
+        hot_categories: ["fashion", "colors & essentials", "gifting"]
+      - name: "Eid al-Fitr"
+        type: religious
+        timing: "movable (lunar)"
+        date_rule: "movable — RESOLVE at runtime"
+        hot_categories: ["fashion", "gifting", "food & gourmet"]
+      - name: "Christmas / New Year"
+        type: religious
+        timing: "Dec"
+        date_rule: "fixed: Dec 25 / Jan 1"
+        hot_categories: ["gifting", "party essentials", "fashion"]
+        notes: "Urban gifting peak."
+
+  US:
+    display: "United States (amazon.com)"
+    festivals:
+      - name: "Black Friday + Cyber Monday"
+        type: sale_event
+        timing: "late Nov"
+        date_rule: "fixed rule: 4th Friday of November; Cyber Monday = following Monday"
+        hot_categories: ["electronics", "toys", "home", "fashion"]
+        notes: "US's biggest peak. Lightning Deal submissions close weeks ahead."
+      - name: "Christmas corridor"
+        type: religious
+        timing: "Thanksgiving → Dec 25"
+        date_rule: "fixed: Dec 25; shipping-cutoff dates — RESOLVE at runtime"
+        hot_categories: ["toys", "gifting", "all"]
+      - name: "Prime Day"
+        type: sale_event
+        timing: "mid-July"
+        date_rule: "announced by Amazon — RESOLVE at runtime"
+        hot_categories: ["all"]
+      - name: "Halloween"
+        type: religious
+        timing: "Oct 31"
+        date_rule: "fixed: Oct 31"
+        hot_categories: ["costumes", "decor", "candy-packaging"]
+      - name: "Back to school"
+        type: season
+        timing: "Aug"
+        date_rule: "season window"
+        hot_categories: ["office & school supplies", "electronics", "fashion"]
+      - name: "Mother's Day / Father's Day"
+        type: religious
+        timing: "May / Jun"
+        date_rule: "2nd Sunday of May / 3rd Sunday of June"
+        hot_categories: ["gifting", "jewellery", "home"]
+
+  UK:
+    display: "United Kingdom (amazon.co.uk)"
+    festivals:
+      - name: "Black Friday + Cyber Monday"
+        type: sale_event
+        timing: "late Nov"
+        date_rule: "fixed rule: 4th Friday of November; Cyber Monday = following Monday"
+        hot_categories: ["electronics", "toys", "home", "fashion"]
+      - name: "Christmas"
+        type: religious
+        timing: "Dec 25"
+        date_rule: "fixed: Dec 25"
+        hot_categories: ["toys", "gifting", "all"]
+      - name: "Prime Day"
+        type: sale_event
+        timing: "mid-July"
+        date_rule: "announced by Amazon — RESOLVE at runtime"
+        hot_categories: ["all"]
+      - name: "Easter"
+        type: religious
+        timing: "Mar/Apr"
+        date_rule: "movable — RESOLVE at runtime"
+        hot_categories: ["gifting", "home"]
+
+  AE:
+    display: "UAE / Gulf (amazon.ae)"
+    festivals:
+      - name: "Ramadan + Eid"
+        type: religious
+        timing: "movable (lunar)"
+        date_rule: "movable — RESOLVE at runtime"
+        hot_categories: ["fashion", "gifting", "food & gourmet", "home"]
+      - name: "Dubai Shopping Festival"
+        type: sale_event
+        timing: "Dec–Jan"
+        date_rule: "announced — RESOLVE at runtime"
+        hot_categories: ["electronics", "fashion", "gold & jewellery"]
+      - name: "White Friday"
+        type: sale_event
+        timing: "Nov"
+        date_rule: "announced — RESOLVE at runtime"
+        hot_categories: ["electronics", "home", "fashion"]
+      - name: "UAE National Day"
+        type: religious
+        timing: "Dec 2–3"
+        date_rule: "fixed: Dec 2"
+        hot_categories: ["fashion", "flag & decor", "gifting"]
+
+# How to extend: copy a marketplace block, list that region's real peaks,
+# keep date_rule honest (fixed rule vs RESOLVE at runtime).
