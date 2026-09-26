@@ -24,6 +24,7 @@ import { NotificationSqsWorker, parseSqsSources } from '../events/sqs-worker.js'
 import { NotificationProcessor } from '../events/processor.js';
 import { NotificationProcessorRunner } from '../events/runner.js';
 import { createNotificationWebhookHandler } from '../events/webhook-handler.js';
+import { initializeDistributedState, closeDistributedState } from '../distributed/state.js';
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
 
@@ -90,6 +91,7 @@ async function enrichAmazonTokens(
 
 export async function startRemoteServer(env=process.env):Promise<Server> {
   const configSummary=validateRemoteEnvironment(env);
+  const distributed=await initializeDistributedState(env);
   const startedAt=Date.now();
   const publicRaw=env.MCP_SERVER_URL;
   if(!publicRaw)throw new Error('MCP_SERVER_URL is required for remote mode');
@@ -100,18 +102,18 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   const appConfig=appConfigFromEnv(env);
   const redirectUri=env.LWA_REDIRECT_URI || new URL('/oauth/amazon/callback',publicUrl.origin).href;
-  const key=encryptionKey(env);
-  const store=await PersistentOAuthStore.open(
+  const key=distributed?undefined:encryptionKey(env);
+  const store=distributed?.oauthStore ?? await PersistentOAuthStore.open(
     env.OAUTH_STORE_PATH || '.data/oauth-store.enc',
-    key
+    key!
   );
-  const adsStore=await AdsSessionStore.open(
+  const adsStore=distributed?.adsStore ?? await AdsSessionStore.open(
     env.ADS_STORE_PATH || '.data/ads-store.enc',
-    key
+    key!
   );
-  const notificationEventStore=new FileEventStore(
+  const notificationEventStore=distributed?.eventStore ?? new FileEventStore(
     env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json',
-    new AesGcmEnvelope(key)
+    new AesGcmEnvelope(key!)
   );
   const notificationSources=parseSqsSources(env.NOTIFICATION_SQS_CONFIG_JSON);
   const notificationWorker=notificationSources.length
@@ -147,7 +149,8 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
   const approvalAuthority=env.OWNER_APPROVAL_SECRET
     ? new ApprovalAuthority(
         decodeApprovalSecret(env.OWNER_APPROVAL_SECRET),
-        env.APPROVAL_REPLAY_PATH || '.data/approval-replay.json'
+        distributed?.approvalReplayStore ??
+          (env.APPROVAL_REPLAY_PATH || '.data/approval-replay.json')
       )
     : undefined;
 
@@ -344,7 +347,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     approvalMode:configSummary.approvalMode,
     adsConfigured:configSummary.adsConfigured,
     notificationSqsConfigured:configSummary.notificationSqsConfigured,
-    notificationWebhookConfigured:configSummary.notificationWebhookConfigured
+    notificationWebhookConfigured:configSummary.notificationWebhookConfigured,
+    stateBackend:configSummary.stateBackend,
+    kmsConfigured:configSummary.kmsConfigured
   }));
 
   app.get('/metrics',(req,res)=>{
@@ -430,6 +435,12 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
   httpServer.once('close',()=>{
     notificationWorker?.stop();
     notificationProcessorRunner?.stop();
+    void closeDistributedState().catch(error=>{
+      console.error(
+        'Distributed state shutdown failed:',
+        error instanceof Error?error.message:String(error)
+      );
+    });
   });
 
   return httpServer;
