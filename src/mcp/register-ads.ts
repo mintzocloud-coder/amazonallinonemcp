@@ -182,4 +182,80 @@ export function registerAdsTools(
     return toolResult(await ads.sponsoredProducts.getProductAd(input.profileId,input.adId));
   });
 
+
+  server.registerTool('ads_check_program_eligibility', {
+    description:
+      'Check advertiser eligibility for Amazon Ads programs through the official Amazon Ads MCP server.',
+    inputSchema: z.object({
+      advertiserAccountId: z.string().min(1),
+      skipAllBillingChecks: z.boolean().optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.officialMcp.eligibilityPrograms(
+      input.advertiserAccountId,
+      input.skipAllBillingChecks
+    ));
+  });
+
+  server.registerTool('ads_check_product_eligibility', {
+    description:
+      'Check product advertising eligibility through the official Amazon Ads MCP server.',
+    inputSchema: z.object({
+      advertiserAccountId: z.string().min(1),
+      productDetailsList: z.array(z.unknown()).min(1),
+      adType: z.enum(['sp','sb','sd']),
+      locale: z.string().optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.officialMcp.productEligibility(
+      input.advertiserAccountId,
+      input.productDetailsList,
+      input.adType,
+      input.locale
+    ));
+  });
+
+  server.registerTool('ads_create_campaign_report', {
+    description:
+      'Create a unified Amazon Ads campaign report through the official Ads MCP reporting workflow. This does not change campaign spend.',
+    inputSchema: z.object({
+      advertiserAccountId: z.string().min(1),
+      reports: z.array(z.unknown()).min(1)
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.officialMcp.createCampaignReport(
+      input.advertiserAccountId,
+      input.reports
+    ));
+  });
+
+  server.registerTool('ads_create_report', {
+    description:
+      'Create a unified Amazon Ads report through the official Ads MCP reporting workflow. This does not change campaign spend.',
+    inputSchema: z.object({
+      advertiserAccountId: z.string().min(1),
+      reports: z.array(z.unknown()).min(1)
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.officialMcp.createReport(
+      input.advertiserAccountId,
+      input.reports
+    ));
+  });
+
+  server.registerTool('ads_retrieve_report', {
+    description:
+      'Retrieve one or more unified Amazon Ads reports created through the official Ads MCP workflow.',
+    inputSchema: z.object({
+      reportIds: z.array(z.string().min(1)).min(1).max(50)
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.officialMcp.retrieveReport(input.reportIds));
+  });
+
 }
