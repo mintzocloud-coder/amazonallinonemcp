@@ -18,14 +18,14 @@ describe('MCF Fulfillment Outbound safety',()=>{
     const request=vi.fn();
     const service=new FulfillmentOutboundService({request} as any);
 
-    await expect(service.preview(
+    expect(()=>service.preview(
       'ATVPDKIKX0DER',
       {
         marketplaceId:'A1F83G8C2ARO7P',
         address:{},
         items:[]
       }
-    )).rejects.toThrow(/marketplaceId does not match/);
+    )).toThrow(/marketplaceId does not match/);
 
     expect(request).not.toHaveBeenCalled();
   });
@@ -67,6 +67,6 @@ describe('MCF Fulfillment Outbound safety',()=>{
     ));
 
     expect(result.verified).toBe(true);
-    expect(result.mismatches).toEqual([]);
+    expect(result.verificationStatus).toBe('verified');
   });
 });
