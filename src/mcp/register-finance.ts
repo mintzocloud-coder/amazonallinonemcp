@@ -46,6 +46,15 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
     })
   },async input=>toolResult(await runtime().sellerWallet.listTransactions(input.marketplaceId,input)));
 
+  server.registerTool('list_reports',{
+    description:'List Reports API report jobs.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),reportTypes:z.array(z.string()).min(1),processingStatuses:z.array(z.string()).optional(),
+      marketplaceIds:z.array(z.string()).optional(),pageSize:z.number().int().positive().optional(),
+      createdSince:z.string().optional(),createdUntil:z.string().optional(),nextToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().reports.list(input.marketplaceId,input)));
+
   server.registerTool('start_report',{
     description:'Start a Reports API job and return jobId/reportId without long polling.',
     inputSchema:z.object({
@@ -58,4 +67,14 @@ export function registerFinanceTools(server:McpServer,runtime:()=>AmazonRuntime)
     description:'Get Reports API processing status.',
     inputSchema:z.object({marketplaceId:z.string().min(1),reportId:z.string().min(1)})
   },async input=>toolResult(await runtime().reports.status(input.marketplaceId,input.reportId)));
+
+  server.registerTool('cancel_report',{
+    description:'Cancel an IN_QUEUE report. Requires approved=true.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),reportId:z.string().min(1),approved:z.literal(true)})
+  },async input=>toolResult(await runtime().reports.cancel(input.marketplaceId,input.reportId,input.approved)));
+
+  server.registerTool('get_report_document',{
+    description:'Get report document metadata/download URL after report completion.',
+    inputSchema:z.object({marketplaceId:z.string().min(1),documentId:z.string().min(1)})
+  },async input=>toolResult(await runtime().reports.document(input.marketplaceId,input.documentId)));
 }
