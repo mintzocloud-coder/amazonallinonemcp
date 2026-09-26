@@ -32,6 +32,7 @@ import { ExternalFulfillmentService } from './domains/external-fulfillment.js';
 import { SellerWalletService } from './domains/seller-wallet.js';
 import { FbaInboundEligibilityService } from './domains/fba-inbound-eligibility.js';
 import { MessagingService } from './domains/messaging.js';
+import { MessagingAttachmentService } from './domains/messaging-attachments.js';
 import { FulfillmentOutboundService } from './domains/fulfillment-outbound.js';
 import { AplusService } from './domains/aplus.js';
 import { Invoices2026Service } from './domains/invoices-2026.js';
@@ -97,6 +98,8 @@ export function createRuntimeForSession(
     mutationIdempotency
   );
   const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
+  const messaging = new MessagingService(client);
+  const uploads = new UploadsService(client);
   const dataKiosk = new DataKioskService(client);
   const feeds = new ListingsFeedService(client);
   const notificationEventStore = new FileEventStore(
@@ -126,14 +129,15 @@ export function createRuntimeForSession(
     notificationSubscriptions: new NotificationSubscriptionsService(client),
     notificationDestinations: new NotificationDestinationsService(grantlessNotificationsClient),
     supplySources: new SupplySourcesService(client),
-    uploads: new UploadsService(client),
+    uploads,
     replenishment: new ReplenishmentService(client),
     awd: new AwdService(client),
     shipping: new ShippingV2Service(client),
     easyShip: new EasyShipService(client),
     externalFulfillment: new ExternalFulfillmentService(client),
     sellerWallet: new SellerWalletService(client),
-    messaging: new MessagingService(client),
+    messaging,
+    messagingAttachments: new MessagingAttachmentService(messaging, uploads),
     fulfillmentOutbound: new FulfillmentOutboundService(client),
     aplus: new AplusService(client),
     invoices: new Invoices2026Service(client),
