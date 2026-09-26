@@ -3,6 +3,88 @@ import { z } from 'zod';
 import type { AdsRuntime } from '../ads/runtime.js';
 import { toolResult } from './result.js';
 
+const sbAssetImageSchema=z.object({
+  assetId:z.string().min(1),
+  assetVersion:z.string().min(1),
+  formatProperties:z.array(z.object({
+    top:z.number().int().optional(),
+    left:z.number().int().optional(),
+    width:z.number().int().optional(),
+    height:z.number().int().optional()
+  }).strict()).max(10).optional()
+}).strict();
+
+const sbCreativeSchema=z.discriminatedUnion('format',[
+  z.object({
+    format:z.literal('AUTO_COLLECTION'),
+    brand:z.string().min(1),
+    brandLogo:sbAssetImageSchema.optional(),
+    productExclusions:z.array(z.string().min(1)).max(1000).optional()
+  }).strict(),
+  z.object({
+    format:z.literal('MANUAL_COLLECTION'),
+    brand:z.string().min(1),
+    brandLogo:sbAssetImageSchema.optional(),
+    productIds:z.array(z.string().min(1)).min(3).max(10),
+    title:z.string().optional(),
+    landingPageType:z.enum(['ASIN_LIST','STORE']),
+    landingPageUrl:z.string().min(1).optional()
+  }).strict(),
+  z.object({
+    format:z.literal('PRODUCT_COLLECTION'),
+    brand:z.string().min(1),
+    brandLogos:z.array(sbAssetImageSchema).min(1).max(2),
+    customImages:z.array(sbAssetImageSchema).min(1).max(5),
+    headline:z.string().min(1),
+    productIds:z.array(z.string().min(1)).max(3).optional(),
+    landingPageType:z.enum(['ASIN_LIST','CUSTOM_URL','STORE']),
+    landingPageUrl:z.string().min(1).optional(),
+    landingPageAsins:z.array(z.string().min(1)).min(1).max(100).optional(),
+    enableCreativeAutoTranslation:z.boolean().optional()
+  }).strict(),
+  z.object({
+    format:z.literal('VIDEO'),
+    video:z.object({
+      assetId:z.string().min(1),
+      assetVersion:z.string().min(1)
+    }).strict(),
+    brand:z.string().min(1).optional(),
+    brandLogo:sbAssetImageSchema.optional(),
+    headline:z.string().min(1).optional(),
+    productIds:z.array(z.string().min(1)).max(3).optional(),
+    landingPageType:z.enum(['DETAIL_PAGE','STORE']).optional(),
+    landingPageUrl:z.string().min(1).optional(),
+    enableCreativeAutoTranslation:z.boolean().optional()
+  }).strict(),
+  z.object({
+    format:z.literal('STORE_SPOTLIGHT'),
+    brand:z.string().min(1),
+    brandLogo:sbAssetImageSchema,
+    headline:z.string().min(1),
+    landingPageUrl:z.string().min(1),
+    cards:z.array(z.object({
+      headline:z.string().min(1),
+      landingPageUrl:z.string().min(1),
+      productId:z.string().min(1)
+    }).strict()).length(3),
+    enableCreativeAutoTranslation:z.boolean().optional()
+  }).strict(),
+  z.object({
+    format:z.literal('BRAND_GALLERY'),
+    brand:z.string().min(1),
+    brandLogo:sbAssetImageSchema,
+    customImage:sbAssetImageSchema,
+    headline:z.string().min(1),
+    landingPageUrl:z.string().min(1),
+    cards:z.array(z.object({
+      headline:z.string().min(1),
+      landingPageUrl:z.string().min(1),
+      customImage:sbAssetImageSchema
+    }).strict()).min(3).max(5),
+    enableCreativeAutoTranslation:z.boolean().optional()
+  }).strict()
+]);
+
 export function registerAdsTools(
   server: McpServer,
   runtime: () => AdsRuntime
@@ -722,6 +804,26 @@ export function registerAdsTools(
     return toolResult(await ads.sponsoredBrands.createTarget(
       input.profileId,
       input.target
+    ));
+  });
+
+
+  server.registerTool('ads_sb_create_ad', {
+    description:
+      'Create one Sponsored Brands Unified API COMPONENT ad using a strictly typed creative format: auto collection, manual collection, product collection, video/brand video, store spotlight, or brand gallery. Requires one-time owner approval and exact ad read-back verification.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      adGroupId:z.string().min(1),
+      name:z.string().min(1),
+      state:z.enum(['ENABLED','PAUSED']).optional(),
+      creative:sbCreativeSchema,
+      approved:z.literal(true)
+    })
+  },async input=>{
+    const ads=runtime();
+    return toolResult(await ads.sponsoredBrands.createAd(
+      input.profileId,
+      input
     ));
   });
 
