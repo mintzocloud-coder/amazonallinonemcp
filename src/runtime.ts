@@ -2,7 +2,7 @@ import { GrantlessLwaTokenManager, LwaTokenManager } from './auth/lwa.js';
 import { requireAmazonSession, type AuthenticatedAmazonSession } from './auth/context.js';
 import { RestrictedDataTokenBroker } from './auth/restricted-data-token.js';
 import { AmazonClient } from './core/amazon-client.js';
-import { MemoryJobStore } from './jobs/job-store.js';
+import { FileJobStore } from './jobs/job-store.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
 import { ListingsService } from './domains/listings.js';
@@ -66,7 +66,7 @@ export function createRuntimeForSession(
     clientSecret: app.clientSecret,
     scope: 'sellingpartnerapi::notifications'
   }));
-  const jobs = new MemoryJobStore();
+  const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
   const sellerId = session.sellerId;
 
   return {
@@ -88,7 +88,7 @@ export function createRuntimeForSession(
     fbaInbound: new FbaInboundV2024(client),
     fbaInboundEligibility: new FbaInboundEligibilityService(client),
     merchantFulfillment: new MerchantFulfillmentService(client),
-    reports: new ReportsService(client, jobs),
+    reports: new ReportsService(client, jobs, sellerId),
     notificationSubscriptions: new NotificationSubscriptionsService(client),
     notificationDestinations: new NotificationDestinationsService(grantlessNotificationsClient),
     supplySources: new SupplySourcesService(client),
