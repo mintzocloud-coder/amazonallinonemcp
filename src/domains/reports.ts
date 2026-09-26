@@ -3,16 +3,36 @@ import type { OperationDescriptor } from '../core/types.js';
 import type { JobStore } from '../jobs/job-store.js';
 import { assertExecutionAllowed } from '../core/policy.js';
 
-const CREATE:OperationDescriptor={id:'reports.createReport',method:'POST',path:'/reports/2021-06-30/reports',risk:'reversible-write',defaultRatePerSecond:0.0167,defaultBurst:15};
-const GET:OperationDescriptor={id:'reports.getReport',method:'GET',path:'/reports/2021-06-30/reports/{reportId}',risk:'read',defaultRatePerSecond:2,defaultBurst:15};
-const DOC:OperationDescriptor={id:'reports.getReportDocument',method:'GET',path:'/reports/2021-06-30/documents/{documentId}',risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
+const BASE='/reports/2021-06-30';
+const CREATE:OperationDescriptor={id:'reports.createReport',method:'POST',path:`${BASE}/reports`,risk:'reversible-write',defaultRatePerSecond:0.0167,defaultBurst:15};
+const LIST:OperationDescriptor={id:'reports.getReports',method:'GET',path:`${BASE}/reports`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:10};
+const GET:OperationDescriptor={id:'reports.getReport',method:'GET',path:`${BASE}/reports/{reportId}`,risk:'read',defaultRatePerSecond:2,defaultBurst:15};
+const CANCEL:OperationDescriptor={id:'reports.cancelReport',method:'DELETE',path:`${BASE}/reports/{reportId}`,risk:'reversible-write',defaultRatePerSecond:0.0222,defaultBurst:10};
+const DOC:OperationDescriptor={id:'reports.getReportDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
 
 export class ReportsService {
   constructor(private readonly client:AmazonClient,private readonly jobs:JobStore) {}
-  async start(marketplaceId:string,input:{reportType:string;dataStartTime?:string;dataEndTime?:string;reportOptions?:Record<string,string>}) {
-    assertExecutionAllowed({risk:'reversible-write',approved:true});
+
+  list(marketplaceId:string,input:{
+    reportTypes:string[];processingStatuses?:string[];marketplaceIds?:string[];
+    pageSize?:number;createdSince?:string;createdUntil?:string;nextToken?:string;
+  }) {
+    return this.client.request(LIST,marketplaceId,{query:{
+      reportTypes:input.reportTypes.join(','),
+      processingStatuses:input.processingStatuses?.join(','),
+      marketplaceIds:(input.marketplaceIds??[marketplaceId]).join(','),
+      pageSize:input.pageSize,
+      createdSince:input.createdSince,
+      createdUntil:input.createdUntil,
+      nextToken:input.nextToken
+    }});
+  }
+
+  async start(marketplaceId:string,input:{
+    reportType:string;dataStartTime?:string;dataEndTime?:string;reportOptions?:Record<string,string>;
+  }) {
     const job=await this.jobs.create('amazon-report',input);
-    try {
+    try{
       const created=await this.client.request<{reportId:string}>(CREATE,marketplaceId,{body:{
         reportType:input.reportType,
         marketplaceIds:[marketplaceId],
@@ -22,14 +42,21 @@ export class ReportsService {
       }});
       await this.jobs.update(job.id,{status:'running',result:{reportId:created.reportId}});
       return {jobId:job.id,reportId:created.reportId};
-    } catch(e) {
+    }catch(e){
       await this.jobs.update(job.id,{status:'failed',error:e instanceof Error?e.message:String(e)});
       throw e;
     }
   }
+
   status(marketplaceId:string,reportId:string) {
     return this.client.request({...GET,path:GET.path.replace('{reportId}',encodeURIComponent(reportId))},marketplaceId);
   }
+
+  cancel(marketplaceId:string,reportId:string,approved=false) {
+    assertExecutionAllowed({risk:'reversible-write',approved});
+    return this.client.request({...CANCEL,path:CANCEL.path.replace('{reportId}',encodeURIComponent(reportId))},marketplaceId);
+  }
+
   document(marketplaceId:string,documentId:string) {
     return this.client.request({...DOC,path:DOC.path.replace('{documentId}',encodeURIComponent(documentId))},marketplaceId);
   }
