@@ -16,6 +16,8 @@ import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../s
 import { AdsSessionStore } from '../ads/store.js';
 import { AdsOAuthController } from '../ads/oauth.js';
 import { withAdsSession, type AdsRegion } from '../ads/context.js';
+import { FileEventStore } from '../events/store.js';
+import { NotificationSqsWorker, parseSqsSources } from '../events/sqs-worker.js';
 
 const transports=new Map<string,StreamableHTTPServerTransport>();
 
@@ -99,6 +101,18 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     env.ADS_STORE_PATH || '.data/ads-store.enc',
     key
   );
+  const notificationEventStore=new FileEventStore(
+    env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json'
+  );
+  const notificationSources=parseSqsSources(env.NOTIFICATION_SQS_CONFIG_JSON);
+  const notificationWorker=notificationSources.length
+    ? new NotificationSqsWorker(notificationEventStore,{
+        sources:notificationSources,
+        waitTimeSeconds:Number(env.NOTIFICATION_SQS_WAIT_SECONDS || 20),
+        visibilityTimeoutSeconds:Number(env.NOTIFICATION_SQS_VISIBILITY_SECONDS || 60),
+        maxMessages:Number(env.NOTIFICATION_SQS_MAX_MESSAGES || 10)
+      })
+    : undefined;
   const approvalAuthority=env.OWNER_APPROVAL_SECRET
     ? new ApprovalAuthority(
         decodeApprovalSecret(env.OWNER_APPROVAL_SECRET),
@@ -329,9 +343,21 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   const port=Number(env.MCP_HTTP_PORT || 3000);
   const host=env.MCP_HTTP_HOST || '127.0.0.1';
-  return await new Promise<Server>((resolve,reject)=>{
+  const httpServer=await new Promise<Server>((resolve,reject)=>{
     const server=app.listen(port,host);
     server.once('listening',()=>resolve(server));
     server.once('error',reject);
   });
+
+  if(notificationWorker){
+    void notificationWorker.run().catch(error=>{
+      console.error(
+        'Amazon notification SQS worker stopped:',
+        error instanceof Error?error.message:String(error)
+      );
+    });
+    httpServer.once('close',()=>notificationWorker.stop());
+  }
+
+  return httpServer;
 }
