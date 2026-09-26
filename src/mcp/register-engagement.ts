@@ -113,4 +113,26 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     inputSchema:z.object({eventId:z.string().min(1)})
   },async input=>toolResult(await runtime().notificationEvents.get(input.eventId)));
 
+
+  server.registerTool('start_data_kiosk_query_job',{
+    description:'Start a durable Data Kiosk query job and return immediately with a local jobId + Amazon queryId.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      query:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().asyncJobs.startDataKioskQuery(
+    input.marketplaceId,
+    input.query
+  )));
+
+  server.registerTool('refresh_data_kiosk_query_job',{
+    description:'Refresh a durable Data Kiosk job from Amazon and persist its latest status/document metadata.',
+    inputSchema:z.object({jobId:z.string().uuid()})
+  },async input=>toolResult(await runtime().asyncJobs.refreshDataKioskJob(input.jobId)));
+
+  server.registerTool('get_async_job',{
+    description:'Get a seller-scoped durable local async job by jobId.',
+    inputSchema:z.object({jobId:z.string().uuid()})
+  },async input=>toolResult(await runtime().asyncJobs.get(input.jobId)));
+
 }
