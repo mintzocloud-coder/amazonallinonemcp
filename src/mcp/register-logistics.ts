@@ -31,6 +31,12 @@ import {
   awdCreateOutboundBodySchema,
   awdCreateReplenishmentBodySchema
 } from './schemas/awd.js';
+import {
+  fulfillmentPreviewBodySchema,
+  createFulfillmentOrderBodySchema,
+  updateFulfillmentOrderBodySchema,
+  createFulfillmentReturnBodySchema
+} from './schemas/fulfillment-outbound.js';
 import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
@@ -211,14 +217,25 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().fbaInbound.operation(input.marketplaceId,input.operationId)));
 
   server.registerTool('get_fulfillment_preview',{
-    description:'Get MCF fulfillment preview.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown()})
-  },async input=>toolResult(await runtime().fulfillmentOutbound.preview(input.marketplaceId,input.body)));
+    description:'Get MCF fulfillment preview with a request schema aligned to the official Fulfillment Outbound model.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:fulfillmentPreviewBodySchema
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.preview(
+    input.marketplaceId,input.body
+  )));
 
   server.registerTool('create_fulfillment_order',{
-    description:'Create MCF fulfillment order. Requires approved=true.',
-    inputSchema:z.object({marketplaceId:z.string().min(1),body:z.unknown(),approved:z.literal(true)})
-  },async input=>toolResult(await runtime().fulfillmentOutbound.create(input.marketplaceId,input.body,input.approved)));
+    description:'Create MCF fulfillment order. Requires one-time owner approval and authoritative order read-back verification.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:createFulfillmentOrderBodySchema,
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.create(
+    input.marketplaceId,input.body,input.approved
+  )));
 
   server.registerTool('shipping_get_rates',{
     description:'Get Amazon Shipping v2 rates.',
@@ -564,7 +581,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       sellerFulfillmentOrderId:z.string().min(1),
-      body:z.unknown(),
+      body:updateFulfillmentOrderBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().fulfillmentOutbound.update(
@@ -597,7 +614,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({
       marketplaceId:z.string().min(1),
       sellerFulfillmentOrderId:z.string().min(1),
-      body:z.unknown(),
+      body:createFulfillmentReturnBodySchema,
       approved:z.literal(true)
     })
   },async input=>toolResult(await runtime().fulfillmentOutbound.createReturn(
