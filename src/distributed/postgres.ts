@@ -193,8 +193,8 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
   private readonly kv:PostgresEncryptedKv;
 
   constructor(
-    pool:Pool,
-    envelope:AesGcmEnvelope
+    private readonly pool:Pool,
+    private readonly envelope:AesGcmEnvelope
   ) {
     this.kv=new PostgresEncryptedKv(pool,envelope);
   }
@@ -317,6 +317,59 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
 
   getRefresh(token:string):Promise<OAuthRefreshRecord|undefined> {
     return this.kv.get('oauth.refresh',token);
+  }
+
+  async takeRefresh(
+    token:string,
+    clientId:string
+  ):Promise<OAuthRefreshRecord|undefined> {
+    const client=await this.pool.connect();
+    try{
+      await client.query('BEGIN');
+      const result=await client.query<{value:string}>(
+        "SELECT value FROM amazon_mcp_kv WHERE namespace='oauth.refresh' "+
+        'AND key=$1 AND (expires_at IS NULL OR expires_at>now()) FOR UPDATE',
+        [token]
+      );
+      const raw=result.rows[0]?.value;
+      if(!raw){
+        await client.query('COMMIT');
+        return undefined;
+      }
+      const refresh=this.envelope.decrypt<OAuthRefreshRecord>(raw);
+      if(refresh.clientId!==clientId){
+        await client.query('COMMIT');
+        return undefined;
+      }
+
+      const linkResult=await client.query<{value:string}>(
+        "SELECT value FROM amazon_mcp_kv WHERE namespace='oauth.refresh_access' "+
+        'AND key=$1 FOR UPDATE',
+        [token]
+      );
+      const linkRaw=linkResult.rows[0]?.value;
+      const link=linkRaw
+        ? this.envelope.decrypt<{accessToken:string}>(linkRaw)
+        : undefined;
+
+      await client.query(
+        "DELETE FROM amazon_mcp_kv WHERE namespace IN ('oauth.refresh','oauth.refresh_access') AND key=$1",
+        [token]
+      );
+      if(link){
+        await client.query(
+          "DELETE FROM amazon_mcp_kv WHERE namespace='oauth.access' AND key=$1",
+          [link.accessToken]
+        );
+      }
+      await client.query('COMMIT');
+      return refresh;
+    }catch(error){
+      await client.query('ROLLBACK');
+      throw error;
+    }finally{
+      client.release();
+    }
   }
 
   async revoke(token:string):Promise<void> {
