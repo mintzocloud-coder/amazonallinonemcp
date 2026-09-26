@@ -488,8 +488,27 @@ export class FbaInboundV2024 {
       }
     );
   }
-  createMarketplaceItemLabels(marketplaceId:string,body:unknown) {
-    return this.call(OPS.labels,marketplaceId,{body});
+  createMarketplaceItemLabels(
+    marketplaceId:string,
+    body:unknown
+  ) {
+    const embeddedMarketplaceId=
+      asRecord(body).marketplaceId;
+
+    if(
+      typeof embeddedMarketplaceId==='string' &&
+      embeddedMarketplaceId!==marketplaceId
+    ){
+      throw new Error(
+        'FBA item-label body marketplaceId does not match authenticated tool marketplace scope'
+      );
+    }
+
+    return this.call(
+      OPS.labels,
+      marketplaceId,
+      {body}
+    );
   }
   operation(marketplaceId:string,operationId:string) {
     return this.call(OPS.operationStatus,marketplaceId,{ids:{operationId}});
