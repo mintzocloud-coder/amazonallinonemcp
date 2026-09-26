@@ -1337,6 +1337,22 @@ export class SponsoredBrandsUnifiedService {
           approved?:boolean;
         }
       | {
+          kind:'PRODUCT_CATEGORY';
+          adGroupId:string;
+          refinement:{
+            productBrandId?:string;
+            productCategoryId?:string;
+            productPriceGreaterThan?:number;
+            productPriceLessThan?:number;
+            productRatingGreaterThan?:number;
+            productRatingLessThan?:number;
+          };
+          bid?:number;
+          negative?:boolean;
+          state?:UpdateState;
+          approved?:boolean;
+        }
+      | {
           kind:'THEME';
           adGroupId:string;
           matchType:
@@ -1370,6 +1386,15 @@ export class SponsoredBrandsUnifiedService {
             productId:input.productId
           },
           productIdType:'ASIN'
+        }
+      };
+    }else if(input.kind==='PRODUCT_CATEGORY'){
+      targetDetails={
+        productCategoryTarget:{
+          productCategoryRefinement:{
+            productCategoryRefinement:
+              input.refinement
+          }
         }
       };
     }else{
