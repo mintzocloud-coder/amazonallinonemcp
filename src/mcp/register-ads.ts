@@ -50,4 +50,136 @@ export function registerAdsTools(
         ads.session.profiles.find(p => p.profileId === selected) ?? null
     });
   });
+
+  server.registerTool('ads_sp_list_campaigns', {
+    description: 'List Sponsored Products campaigns for an Ads profile.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      pageSize: z.number().int().min(1).max(1000).optional(),
+      startIndex: z.number().int().min(0).optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.listCampaigns(input.profileId,input));
+  });
+
+  server.registerTool('ads_sp_get_campaign', {
+    description: 'Get one Sponsored Products campaign by ID.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      campaignId: z.union([z.string(),z.number()])
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.getCampaign(input.profileId,input.campaignId));
+  });
+
+  server.registerTool('ads_sp_list_ad_groups', {
+    description: 'List Sponsored Products ad groups for an Ads profile.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      pageSize: z.number().int().min(1).max(1000).optional(),
+      startIndex: z.number().int().min(0).optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.listAdGroups(input.profileId,input));
+  });
+
+  server.registerTool('ads_sp_get_ad_group', {
+    description: 'Get one Sponsored Products ad group by ID.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adGroupId: z.union([z.string(),z.number()])
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.getAdGroup(input.profileId,input.adGroupId));
+  });
+
+  server.registerTool('ads_sp_list_keywords', {
+    description: 'List Sponsored Products keywords for an Ads profile.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      keywordIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      matchTypeFilter: z.enum(['EXACT','PHRASE','BROAD']).optional(),
+      pageSize: z.number().int().min(1).max(1000).optional(),
+      startIndex: z.number().int().min(0).optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.listKeywords(input.profileId,input));
+  });
+
+  server.registerTool('ads_sp_get_keyword', {
+    description: 'Get one Sponsored Products keyword by ID.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      keywordId: z.union([z.string(),z.number()])
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.getKeyword(input.profileId,input.keywordId));
+  });
+
+  server.registerTool('ads_sp_list_targets', {
+    description: 'List Sponsored Products targets for an Ads profile.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      pageSize: z.number().int().min(1).max(1000).optional(),
+      startIndex: z.number().int().min(0).optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.listTargets(input.profileId,input));
+  });
+
+  server.registerTool('ads_sp_get_target', {
+    description: 'Get one Sponsored Products target by ID.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      targetId: z.union([z.string(),z.number()])
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.getTarget(input.profileId,input.targetId));
+  });
+
+  server.registerTool('ads_sp_list_product_ads', {
+    description: 'List Sponsored Products product ads for an Ads profile.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
+      pageSize: z.number().int().min(1).max(1000).optional(),
+      startIndex: z.number().int().min(0).optional()
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.listProductAds(input.profileId,input));
+  });
+
+  server.registerTool('ads_sp_get_product_ad', {
+    description: 'Get one Sponsored Products product ad by ID.',
+    inputSchema: z.object({
+      profileId: z.string().min(1),
+      adId: z.union([z.string(),z.number()])
+    })
+  }, async input => {
+    const ads = runtime();
+    return toolResult(await ads.sponsoredProducts.getProductAd(input.profileId,input.adId));
+  });
+
 }
