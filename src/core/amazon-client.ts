@@ -1,6 +1,10 @@
 import { endpointForMarketplace } from './marketplaces.js';
 import { OperationRateLimiter } from './rate-limiter.js';
 import { digest, newActionId, type AuditStore } from './audit.js';
+import type {
+  IdempotencyStore,
+  MutationIdempotencyRecord
+} from './idempotency.js';
 import type { OperationDescriptor } from './types.js';
 import type { AccessTokenProvider } from '../auth/lwa.js';
 
@@ -15,6 +19,10 @@ export class AmazonHttpError extends Error {
   }
 }
 
+export class MarketplaceScopeError extends Error {}
+export class DuplicateMutationError extends Error {}
+export class AmbiguousMutationError extends Error {}
+
 export interface AmazonClientAuditContext {
   store: AuditStore;
   sellerId: string;
@@ -24,14 +32,19 @@ export interface AmazonClientScope {
   allowedMarketplaceIds: readonly string[];
 }
 
-export class MarketplaceScopeError extends Error {}
+export interface MutationIdempotencyContext {
+  store: IdempotencyStore;
+  sellerId: string;
+  windowMs: number;
+}
 
 export class AmazonClient {
   constructor(
     private readonly tokenManager: AccessTokenProvider,
     private readonly limiter = new OperationRateLimiter(),
     private readonly audit?: AmazonClientAuditContext,
-    private readonly scope?: AmazonClientScope
+    private readonly scope?: AmazonClientScope,
+    private readonly idempotency?: MutationIdempotencyContext
   ) {}
 
   async request<T>(operation: OperationDescriptor, marketplaceId: string, init: {
@@ -57,6 +70,34 @@ export class AmazonClient {
       body: init.body
     });
 
+    const mutation =
+      operation.risk !== 'read' &&
+      init.query?.mode !== 'VALIDATION_PREVIEW';
+
+    const mutationKey =
+      mutation && this.idempotency
+        ? digest({
+            sellerId: this.idempotency.sellerId,
+            operationId: operation.id,
+            marketplaceId,
+            requestDigest
+          })
+        : undefined;
+
+    if (mutationKey && this.idempotency) {
+      const previous = await this.idempotency.store.get(mutationKey) as
+        | MutationIdempotencyRecord
+        | undefined;
+
+      if (previous && previous.expiresAt > Date.now()) {
+        throw new DuplicateMutationError(
+          previous.state === 'ambiguous'
+            ? 'Identical mutation is blocked because a previous attempt has an unknown outcome; read back Amazon state before retrying'
+            : 'Identical mutation already completed within the idempotency window'
+        );
+      }
+    }
+
     await this.auditRecord(operation, {
       actionId,
       marketplaceId,
@@ -66,8 +107,8 @@ export class AmazonClient {
 
     const endpoint = endpointForMarketplace(marketplaceId);
     const url = new URL(operation.path, endpoint);
-    for (const [k, v] of Object.entries(init.query ?? {})) {
-      if (v !== undefined) url.searchParams.set(k, String(v));
+    for (const [key, value] of Object.entries(init.query ?? {})) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
     }
 
     const retries = init.retries ?? 4;
@@ -80,21 +121,60 @@ export class AmazonClient {
       });
 
       const token = await this.tokenManager.getAccessToken();
-      const response = await fetch(url, {
-        method: operation.method,
-        headers: {
-          'content-type': 'application/json',
-          'user-agent': 'amazonallinonemcp/0.2.0 (Language=TypeScript)',
-          'x-amz-access-token': token,
-          ...init.headers
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body)
-      });
+      let response: Response;
 
-      this.limiter.observe(operation.id, response.headers.get('x-amzn-ratelimit-limit'), {
-        rate: operation.defaultRatePerSecond,
-        burst: operation.defaultBurst
-      });
+      try {
+        response = await fetch(url, {
+          method: operation.method,
+          headers: {
+            'content-type': 'application/json',
+            'user-agent': 'amazonallinonemcp/0.2.0 (Language=TypeScript)',
+            'x-amz-access-token': token,
+            ...init.headers
+          },
+          body: init.body === undefined ? undefined : JSON.stringify(init.body)
+        });
+      } catch (error) {
+        const retrySafe = this.retrySafe(operation);
+        if (retrySafe && attempt < retries) {
+          await this.backoff(attempt);
+          continue;
+        }
+
+        if (mutationKey) {
+          await this.markMutation(
+            mutationKey,
+            'ambiguous',
+            undefined,
+            error instanceof Error ? error.message : String(error)
+          );
+        }
+
+        await this.auditRecord(operation, {
+          actionId,
+          marketplaceId,
+          status: 'failed',
+          requestDigest,
+          attempts: attempt + 1,
+          error: 'Network failure before a definitive Amazon response'
+        });
+
+        if (mutation) {
+          throw new AmbiguousMutationError(
+            'Amazon mutation outcome is unknown after a network failure; the identical mutation is blocked until read-back/verification'
+          );
+        }
+        throw error;
+      }
+
+      this.limiter.observe(
+        operation.id,
+        response.headers.get('x-amzn-ratelimit-limit'),
+        {
+          rate: operation.defaultRatePerSecond,
+          burst: operation.defaultBurst
+        }
+      );
 
       if (response.status === 401 && !refreshed) {
         this.tokenManager.clear();
@@ -111,12 +191,18 @@ export class AmazonClient {
           result = (text ? JSON.parse(text) : undefined) as T;
         }
 
+        const responseDigest = digest(result);
+
+        if (mutationKey) {
+          await this.markMutation(mutationKey, 'completed', responseDigest);
+        }
+
         await this.auditRecord(operation, {
           actionId,
           marketplaceId,
           status: 'executed',
           requestDigest,
-          responseDigest: digest(result),
+          responseDigest,
           amazonRequestId: response.headers.get('x-amzn-requestid') ?? undefined,
           httpStatus: response.status,
           attempts: attempt + 1
@@ -126,18 +212,26 @@ export class AmazonClient {
 
       const raw = await response.text();
       let body: unknown = raw;
-      try { body = raw ? JSON.parse(raw) : undefined; } catch {}
+      try {
+        body = raw ? JSON.parse(raw) : undefined;
+      } catch {
+        // Keep the raw text error body.
+      }
 
       const throttled = response.status === 429;
       const serverError = response.status >= 500;
-      const serverRetrySafe =
-        operation.risk === 'read' ||
-        operation.method === 'GET' ||
-        operation.method === 'PUT' ||
-        operation.method === 'DELETE';
-      const retryable = throttled || (serverError && serverRetrySafe);
+      const retryable = throttled || (serverError && this.retrySafe(operation));
 
       if (!retryable || attempt === retries) {
+        if (mutationKey && serverError) {
+          await this.markMutation(
+            mutationKey,
+            'ambiguous',
+            undefined,
+            `Amazon API ${response.status}`
+          );
+        }
+
         await this.auditRecord(operation, {
           actionId,
           marketplaceId,
@@ -148,15 +242,15 @@ export class AmazonClient {
           attempts: attempt + 1,
           error: `Amazon API ${response.status}`
         });
-        const ambiguousMutation =
-          serverError &&
-          operation.risk !== 'read' &&
-          !serverRetrySafe;
+
+        if (mutation && serverError) {
+          throw new AmbiguousMutationError(
+            `Amazon API ${response.status}; mutation outcome is unknown and the identical mutation is blocked until read-back/verification`
+          );
+        }
 
         throw new AmazonHttpError(
-          ambiguousMutation
-            ? `Amazon API ${response.status}; mutation outcome is unknown and was not retried`
-            : `Amazon API ${response.status}`,
+          `Amazon API ${response.status}`,
           response.status,
           retryable,
           body
@@ -164,13 +258,47 @@ export class AmazonClient {
       }
 
       const retryAfter = Number(response.headers.get('retry-after'));
-      const delay = Number.isFinite(retryAfter) && retryAfter > 0
-        ? retryAfter * 1000
-        : Math.min(30_000, 500 * 2 ** attempt + Math.floor(Math.random() * 250));
-      await new Promise(r => setTimeout(r, delay));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
+      } else {
+        await this.backoff(attempt);
+      }
     }
 
     throw new Error('unreachable');
+  }
+
+  private retrySafe(operation: OperationDescriptor): boolean {
+    return (
+      operation.risk === 'read' ||
+      operation.method === 'GET' ||
+      operation.method === 'PUT' ||
+      operation.method === 'DELETE'
+    );
+  }
+
+  private async backoff(attempt: number): Promise<void> {
+    const delay = Math.min(
+      30_000,
+      500 * 2 ** attempt + Math.floor(Math.random() * 250)
+    );
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+
+  private async markMutation(
+    key: string,
+    state: MutationIdempotencyRecord['state'],
+    responseDigest?: string,
+    error?: string
+  ): Promise<void> {
+    if (!this.idempotency) return;
+
+    await this.idempotency.store.set(key, {
+      state,
+      expiresAt: Date.now() + this.idempotency.windowMs,
+      responseDigest,
+      error
+    } satisfies MutationIdempotencyRecord);
   }
 
   private async auditRecord(
