@@ -135,4 +135,74 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     inputSchema:z.object({jobId:z.string().uuid()})
   },async input=>toolResult(await runtime().asyncJobs.get(input.jobId)));
 
+
+  const attachmentSchema=z.object({
+    fileName:z.string().min(1).max(255),
+    contentBase64:z.string().min(4),
+    contentType:z.string().min(1).max(200)
+  });
+
+  const messagingAttachmentInput=z.discriminatedUnion('actionType',[
+    z.object({
+      marketplaceId:z.string().min(1),
+      amazonOrderId:z.string().min(1),
+      actionType:z.literal('confirmCustomizationDetails'),
+      body:z.object({
+        text:z.string().min(1).max(800).optional()
+      }).strict(),
+      attachments:z.array(attachmentSchema).min(1).max(5),
+      approved:z.literal(true)
+    }),
+    z.object({
+      marketplaceId:z.string().min(1),
+      amazonOrderId:z.string().min(1),
+      actionType:z.literal('legalDisclosure'),
+      body:z.object({}).strict(),
+      attachments:z.array(attachmentSchema).min(1).max(5),
+      approved:z.literal(true)
+    }),
+    z.object({
+      marketplaceId:z.string().min(1),
+      amazonOrderId:z.string().min(1),
+      actionType:z.literal('warranty'),
+      body:z.object({
+        coverageStartDate:z.string().datetime().optional(),
+        coverageEndDate:z.string().datetime().optional()
+      }).strict(),
+      attachments:z.array(attachmentSchema).min(1).max(5),
+      approved:z.literal(true)
+    }),
+    z.object({
+      marketplaceId:z.string().min(1),
+      amazonOrderId:z.string().min(1),
+      actionType:z.literal('digitalAccessKey'),
+      body:z.object({
+        text:z.string().min(1).max(400).optional()
+      }).strict(),
+      attachments:z.array(attachmentSchema).min(1).max(5),
+      approved:z.literal(true)
+    }),
+    z.object({
+      marketplaceId:z.string().min(1),
+      amazonOrderId:z.string().min(1),
+      actionType:z.literal('invoice'),
+      body:z.object({}).strict(),
+      attachments:z.array(attachmentSchema).min(1).max(5),
+      approved:z.literal(true)
+    })
+  ]);
+
+  server.registerTool('send_messaging_action_with_attachments',{
+    description:
+      'Safely upload 1-5 attachments through the Uploads API and send an Amazon-advertised Messaging action. Supports confirmCustomizationDetails, legalDisclosure, warranty, digitalAccessKey, and invoice. Requires a one-time owner approval token scoped to this tool + seller + marketplace.',
+    inputSchema:messagingAttachmentInput
+  },async input=>toolResult(await runtime().messagingAttachments.send(
+    input.marketplaceId,
+    input.amazonOrderId,
+    input.actionType,
+    input.body,
+    input.attachments,
+    input.approved
+  )));
+
 }
