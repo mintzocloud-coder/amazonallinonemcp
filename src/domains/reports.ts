@@ -11,7 +11,7 @@ const CANCEL:OperationDescriptor={id:'reports.cancelReport',method:'DELETE',path
 const DOC:OperationDescriptor={id:'reports.getReportDocument',method:'GET',path:`${BASE}/documents/{documentId}`,risk:'read',defaultRatePerSecond:0.0222,defaultBurst:15};
 
 export class ReportsService {
-  constructor(private readonly client:AmazonClient,private readonly jobs:JobStore) {}
+  constructor(private readonly client:AmazonClient,private readonly jobs:JobStore,private readonly sellerId:string) {}
 
   list(marketplaceId:string,input:{
     reportTypes:string[];processingStatuses?:string[];marketplaceIds?:string[];
@@ -31,7 +31,7 @@ export class ReportsService {
   async start(marketplaceId:string,input:{
     reportType:string;dataStartTime?:string;dataEndTime?:string;reportOptions?:Record<string,string>;
   }) {
-    const job=await this.jobs.create('amazon-report',input);
+    const job=await this.jobs.create('amazon-report',input,this.sellerId);
     try{
       const created=await this.client.request<{reportId:string}>(CREATE,marketplaceId,{body:{
         reportType:input.reportType,
@@ -40,12 +40,16 @@ export class ReportsService {
         dataEndTime:input.dataEndTime,
         reportOptions:input.reportOptions
       }});
-      await this.jobs.update(job.id,{status:'running',result:{reportId:created.reportId}});
+      await this.jobs.update(job.id,{status:'running',result:{reportId:created.reportId}},this.sellerId);
       return {jobId:job.id,reportId:created.reportId};
     }catch(e){
-      await this.jobs.update(job.id,{status:'failed',error:e instanceof Error?e.message:String(e)});
+      await this.jobs.update(job.id,{status:'failed',error:e instanceof Error?e.message:String(e)},this.sellerId);
       throw e;
     }
+  }
+
+  job(jobId:string) {
+    return this.jobs.get(jobId,this.sellerId);
   }
 
   status(marketplaceId:string,reportId:string) {
