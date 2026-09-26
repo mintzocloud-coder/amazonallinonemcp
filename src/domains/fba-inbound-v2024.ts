@@ -23,6 +23,12 @@ function operation(
   };
 }
 
+function asRecord(value:unknown):Record<string,unknown> {
+  return value&&typeof value==='object'&&!Array.isArray(value)
+    ? value as Record<string,unknown>
+    : {};
+}
+
 function bind(path:string,values:Record<string,string>):string {
   let result=path;
   for(const [key,value] of Object.entries(values)){
@@ -362,6 +368,18 @@ export class FbaInboundV2024 {
     body:unknown,
     approved=false
   ) {
+    const embeddedMarketplaceId=
+      asRecord(body).marketplaceId;
+
+    if(
+      typeof embeddedMarketplaceId==='string' &&
+      embeddedMarketplaceId!==marketplaceId
+    ){
+      throw new Error(
+        'FBA Inbound prep body marketplaceId does not match authenticated tool marketplace scope'
+      );
+    }
+
     return this.callAsync<{operationId:string}>(
       OPS.setPrepDetails,
       marketplaceId,
