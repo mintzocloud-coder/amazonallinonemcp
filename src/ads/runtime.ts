@@ -8,6 +8,7 @@ import { SponsoredProductsWriteService } from './sp-write.js';
 import { AdsOfficialMcpClient } from './official-mcp.js';
 import { SponsoredBrandsUnifiedService } from './sb-unified.js';
 import { SponsoredDisplayV3Service } from './sd-v3.js';
+import { getDistributedState } from '../distributed/state.js';
 
 export interface AdsAppConfig {
   clientId: string;
@@ -37,12 +38,13 @@ export function createAdsRuntimeForSession(
     refreshToken: session.refreshToken
   });
 
-  const audit = new FileAuditStore(
+  const distributed=getDistributedState();
+  const audit = distributed?.auditStore ?? new FileAuditStore(
     process.env.AUDIT_LOG_PATH || '.data/audit.jsonl'
   );
 
   const idempotency = {
-    store: new FileIdempotencyStore(
+    store: distributed?.idempotencyStore ?? new FileIdempotencyStore(
       process.env.IDEMPOTENCY_LOG_PATH || '.data/idempotency.jsonl'
     ),
     sellerId: session.sellerId,
@@ -57,7 +59,7 @@ export function createAdsRuntimeForSession(
     app.clientId,
     session.region,
     session.profiles,
-    undefined,
+    distributed?.adsRateLimiter,
     { store: audit, sellerId: session.sellerId },
     idempotency
   );
