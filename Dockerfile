@@ -1,8 +1,8 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY tsconfig.json ./
 COPY src ./src
@@ -19,6 +19,7 @@ ENV MCP_HTTP_PORT=3000
 RUN addgroup -S amazonmcp && adduser -S -G amazonmcp amazonmcp
 
 COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/package-lock.json ./package-lock.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 
