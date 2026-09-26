@@ -16,27 +16,27 @@ export interface AmazonOAuthTokens {
   marketplaceIds?: string[];
 }
 
-interface Pending {
+export interface PendingOAuth {
   id:string;
   client:OAuthClientInformationFull;
   params:AuthorizationParams;
   createdAt:number;
   sellerId?:string;
 }
-interface CodeRecord {
+export interface OAuthCodeRecord {
   client:OAuthClientInformationFull;
   params:AuthorizationParams;
   amazon:AmazonOAuthTokens;
   createdAt:number;
 }
-interface AccessRecord {
+export interface OAuthAccessRecord {
   clientId:string;
   scopes:string[];
   expiresAt:number;
   refreshToken:string;
   amazon:AmazonOAuthTokens;
 }
-interface RefreshRecord {
+export interface OAuthRefreshRecord {
   clientId:string;
   scopes:string[];
   expiresAt:number;
@@ -44,19 +44,61 @@ interface RefreshRecord {
 }
 interface Snapshot {
   clients:Record<string,OAuthClientInformationFull>;
-  pending:Record<string,Pending>;
-  codes:Record<string,CodeRecord>;
-  access:Record<string,AccessRecord>;
-  refresh:Record<string,RefreshRecord>;
+  pending:Record<string,PendingOAuth>;
+  codes:Record<string,OAuthCodeRecord>;
+  access:Record<string,OAuthAccessRecord>;
+  refresh:Record<string,OAuthRefreshRecord>;
+}
+
+export interface AmazonOAuthStore extends OAuthRegisteredClientsStore {
+  registerClient(
+    client:OAuthClientInformationFull
+  ):Promise<OAuthClientInformationFull>;
+  createPending(
+    client:OAuthClientInformationFull,
+    params:AuthorizationParams
+  ):Promise<PendingOAuth>;
+  getPending(
+    id:string
+  ):PendingOAuth|undefined|Promise<PendingOAuth|undefined>;
+  updatePending(p:PendingOAuth):Promise<void>;
+  takePending(id:string):Promise<PendingOAuth|undefined>;
+  createCode(
+    record:Omit<OAuthCodeRecord,'createdAt'>
+  ):Promise<string>;
+  getCode(
+    code:string
+  ):OAuthCodeRecord|undefined|Promise<OAuthCodeRecord|undefined>;
+  takeCode(code:string):Promise<OAuthCodeRecord|undefined>;
+  issue(input:{
+    clientId:string;
+    scopes:string[];
+    amazon:AmazonOAuthTokens;
+  }):Promise<{accessToken:string;refreshToken:string;expiresIn:number}>;
+  getAccess(
+    token:string
+  ):OAuthAccessRecord|undefined|Promise<OAuthAccessRecord|undefined>;
+  getRefresh(
+    token:string
+  ):OAuthRefreshRecord|undefined|Promise<OAuthRefreshRecord|undefined>;
+  revoke(token:string):Promise<void>;
+  updateAmazon(
+    accessToken:string,
+    amazon:AmazonOAuthTokens
+  ):Promise<void>;
 }
 
 const EMPTY:Snapshot={clients:{},pending:{},codes:{},access:{},refresh:{}};
-const PENDING_TTL=10*60_000;
-const CODE_TTL=5*60_000;
-const ACCESS_TTL=60*60_000;
-const REFRESH_TTL=30*24*60*60_000;
+export const OAUTH_PENDING_TTL_MS=10*60_000;
+export const OAUTH_CODE_TTL_MS=5*60_000;
+export const OAUTH_ACCESS_TTL_MS=60*60_000;
+export const OAUTH_REFRESH_TTL_MS=30*24*60*60_000;
+const PENDING_TTL=OAUTH_PENDING_TTL_MS;
+const CODE_TTL=OAUTH_CODE_TTL_MS;
+const ACCESS_TTL=OAUTH_ACCESS_TTL_MS;
+const REFRESH_TTL=OAUTH_REFRESH_TTL_MS;
 
-export class PersistentOAuthStore implements OAuthRegisteredClientsStore {
+export class PersistentOAuthStore implements AmazonOAuthStore {
   private state:Snapshot=structuredClone(EMPTY);
   private writeChain:Promise<void>=Promise.resolve();
 
@@ -80,39 +122,39 @@ export class PersistentOAuthStore implements OAuthRegisteredClientsStore {
     return client;
   }
 
-  async createPending(client:OAuthClientInformationFull,params:AuthorizationParams):Promise<Pending> {
+  async createPending(client:OAuthClientInformationFull,params:AuthorizationParams):Promise<PendingOAuth> {
     this.prune();
     const pending:Pending={id:randomUUID(),client,params,createdAt:Date.now()};
     this.state.pending[pending.id]=pending;
     await this.flush();
     return pending;
   }
-  getPending(id:string):Pending|undefined {
+  getPending(id:string):PendingOAuth|undefined {
     const p=this.state.pending[id];
     if(!p) return;
     if(Date.now()-p.createdAt>PENDING_TTL){delete this.state.pending[id];void this.flush();return;}
     return p;
   }
   async updatePending(p:Pending):Promise<void>{this.state.pending[p.id]=p;await this.flush();}
-  async takePending(id:string):Promise<Pending|undefined>{
+  async takePending(id:string):Promise<PendingOAuth|undefined>{
     const p=this.getPending(id);
     if(p){delete this.state.pending[id];await this.flush();}
     return p;
   }
 
-  async createCode(record:Omit<CodeRecord,'createdAt'>):Promise<string>{
+  async createCode(record:Omit<OAuthCodeRecord,'createdAt'>):Promise<string>{
     const code=randomBytes(32).toString('base64url');
     this.state.codes[code]={...record,createdAt:Date.now()};
     await this.flush();
     return code;
   }
-  getCode(code:string):CodeRecord|undefined{
+  getCode(code:string):OAuthCodeRecord|undefined{
     const r=this.state.codes[code];
     if(!r)return;
     if(Date.now()-r.createdAt>CODE_TTL){delete this.state.codes[code];void this.flush();return;}
     return r;
   }
-  async takeCode(code:string):Promise<CodeRecord|undefined>{
+  async takeCode(code:string):Promise<OAuthCodeRecord|undefined>{
     const r=this.getCode(code);
     if(r){delete this.state.codes[code];await this.flush();}
     return r;
@@ -131,13 +173,13 @@ export class PersistentOAuthStore implements OAuthRegisteredClientsStore {
     await this.flush();
     return {accessToken,refreshToken,expiresIn:Math.floor(ACCESS_TTL/1000)};
   }
-  getAccess(token:string):AccessRecord|undefined{
+  getAccess(token:string):OAuthAccessRecord|undefined{
     const r=this.state.access[token];
     if(!r)return;
     if(r.expiresAt<=Date.now()){delete this.state.access[token];void this.flush();return;}
     return r;
   }
-  getRefresh(token:string):RefreshRecord|undefined{
+  getRefresh(token:string):OAuthRefreshRecord|undefined{
     const r=this.state.refresh[token];
     if(!r)return;
     if(r.expiresAt<=Date.now()){delete this.state.refresh[token];void this.flush();return;}
