@@ -103,7 +103,7 @@ Remaining:
 - [ ] Verify owner approval issuance/consumption through the real MCP client
 - [ ] Verify restore procedure for encrypted persistent state
 - [ ] Add distributed Postgres/Redis/KMS adapters before active-active replicas
-- [ ] Add a dependency lockfile/reproducible dependency install before release
+- [x] Add a dependency lockfile/reproducible dependency install before release
       tagging
 
 ## Release rule
