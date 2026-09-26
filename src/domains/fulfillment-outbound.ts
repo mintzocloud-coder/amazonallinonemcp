@@ -15,9 +15,28 @@ const CANCEL=op('cancelFulfillmentOrder','PUT','/fba/outbound/2020-07-01/fulfill
 const TRACK=op('getPackageTrackingDetails','GET','/fba/outbound/2020-07-01/tracking');
 const RETURN=op('createFulfillmentReturn','PUT','/fba/outbound/2020-07-01/fulfillmentOrders/{id}/return','high-risk-write');
 
+function asRecord(value:unknown):Record<string,unknown> {
+  return value&&typeof value==='object'&&!Array.isArray(value)
+    ? value as Record<string,unknown>
+    : {};
+}
+
+function assertMarketplaceBody(
+  marketplaceId:string,
+  body:unknown
+):void {
+  const embedded=asRecord(body).marketplaceId;
+  if(typeof embedded==='string'&&embedded!==marketplaceId){
+    throw new Error(
+      'Fulfillment Outbound body marketplaceId does not match authenticated tool marketplace scope'
+    );
+  }
+}
+
 export class FulfillmentOutboundService {
   constructor(private readonly client:AmazonClient) {}
   preview(marketplaceId:string,body:unknown) {
+    assertMarketplaceBody(marketplaceId,body);
     return this.client.request(PREVIEW,marketplaceId,{body});
   }
   list(marketplaceId:string,queryStartDate:string,nextToken?:string) {
@@ -27,10 +46,9 @@ export class FulfillmentOutboundService {
     return this.client.request({...GET,path:GET.path.replace('{id}',encodeURIComponent(id))},marketplaceId);
   }
   async create(marketplaceId:string,body:unknown,approved=false) {
+    assertMarketplaceBody(marketplaceId,body);
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    const input=body&&typeof body==='object'
-      ? body as Record<string,unknown>
-      : {};
+    const input=asRecord(body);
     const id=input.sellerFulfillmentOrderId;
     if(typeof id!=='string'||!id){
       throw new Error(
@@ -63,6 +81,7 @@ export class FulfillmentOutboundService {
   }
 
   async update(marketplaceId:string,id:string,body:unknown,approved=false) {
+    assertMarketplaceBody(marketplaceId,body);
     assertExecutionAllowed({risk:'high-risk-write',approved});
     const result=await this.client.request(
       {...UPDATE,path:UPDATE.path.replace('{id}',encodeURIComponent(id))},
@@ -128,8 +147,77 @@ export class FulfillmentOutboundService {
   tracking(marketplaceId:string,packageTrackingId:string) {
     return this.client.request(TRACK,marketplaceId,{query:{packageTrackingId}});
   }
-  createReturn(marketplaceId:string,id:string,body:unknown,approved=false) {
+  async createReturn(
+    marketplaceId:string,
+    id:string,
+    body:unknown,
+    approved=false
+  ) {
     assertExecutionAllowed({risk:'high-risk-write',approved});
-    return this.client.request({...RETURN,path:RETURN.path.replace('{id}',encodeURIComponent(id))},marketplaceId,{body});
+
+    const input=asRecord(body);
+    const requestedItems=Array.isArray(input.items)
+      ? input.items
+      : [];
+
+    const result=await this.client.request<{
+      payload?:{
+        returnItems?:Array<{sellerReturnItemId?:string}>;
+        invalidReturnItems?:Array<{sellerReturnItemId?:string}>;
+        returnAuthorizations?:unknown[];
+      };
+      errors?:unknown[];
+    }>(
+      {
+        ...RETURN,
+        path:RETURN.path.replace(
+          '{id}',
+          encodeURIComponent(id)
+        )
+      },
+      marketplaceId,
+      {body}
+    );
+
+    const accounted=new Set<string>();
+    for(const item of result.payload?.returnItems??[]){
+      if(item.sellerReturnItemId){
+        accounted.add(item.sellerReturnItemId);
+      }
+    }
+    for(const item of result.payload?.invalidReturnItems??[]){
+      if(item.sellerReturnItemId){
+        accounted.add(item.sellerReturnItemId);
+      }
+    }
+
+    const mismatches:string[]=[];
+
+    for(const item of requestedItems){
+      const sellerReturnItemId=
+        asRecord(item).sellerReturnItemId;
+
+      if(typeof sellerReturnItemId!=='string'){
+        mismatches.push(
+          '$.items: requested return item missing sellerReturnItemId'
+        );
+        continue;
+      }
+
+      if(!accounted.has(sellerReturnItemId)){
+        mismatches.push(
+          '$.payload: return response did not account for sellerReturnItemId '+
+          sellerReturnItemId
+        );
+      }
+    }
+
+    return {
+      result,
+      ...verificationEvidence(
+        result,
+        mismatches
+      )
+    };
   }
 }
