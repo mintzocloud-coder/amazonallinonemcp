@@ -20,11 +20,18 @@ export interface AmazonClientAuditContext {
   sellerId: string;
 }
 
+export interface AmazonClientScope {
+  allowedMarketplaceIds: readonly string[];
+}
+
+export class MarketplaceScopeError extends Error {}
+
 export class AmazonClient {
   constructor(
     private readonly tokenManager: AccessTokenProvider,
     private readonly limiter = new OperationRateLimiter(),
-    private readonly audit?: AmazonClientAuditContext
+    private readonly audit?: AmazonClientAuditContext,
+    private readonly scope?: AmazonClientScope
   ) {}
 
   async request<T>(operation: OperationDescriptor, marketplaceId: string, init: {
@@ -33,6 +40,15 @@ export class AmazonClient {
     headers?: Record<string, string>;
     retries?: number;
   } = {}): Promise<T> {
+    if (
+      this.scope &&
+      !this.scope.allowedMarketplaceIds.includes(marketplaceId)
+    ) {
+      throw new MarketplaceScopeError(
+        `Marketplace ${marketplaceId} is not authorized for this authenticated seller session`
+      );
+    }
+
     const actionId = newActionId();
     const requestDigest = digest({
       method: operation.method,
