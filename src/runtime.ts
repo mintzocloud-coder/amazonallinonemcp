@@ -38,6 +38,8 @@ import { SolicitationsService } from './domains/solicitations.js';
 import { ProductFeesService } from './domains/product-fees.js';
 import { CustomerFeedbackService } from './domains/customer-feedback.js';
 import { MerchantFulfillmentService } from './domains/merchant-fulfillment.js';
+import { FileEventStore } from './events/store.js';
+import { NotificationEventsService } from './events/service.js';
 
 export interface RuntimeAppConfig {
   clientId: string;
@@ -94,6 +96,9 @@ export function createRuntimeForSession(
     mutationIdempotency
   );
   const jobs = new FileJobStore(process.env.JOB_STORE_PATH || '.data/jobs.json');
+  const notificationEventStore = new FileEventStore(
+    process.env.NOTIFICATION_EVENT_STORE_PATH || '.data/notification-events.json'
+  );
 
   return {
     session,
@@ -131,6 +136,7 @@ export function createRuntimeForSession(
     invoices: new Invoices2026Service(client),
     solicitations: new SolicitationsService(client),
     restrictedDataTokens: new RestrictedDataTokenBroker(client),
+    notificationEvents: new NotificationEventsService(notificationEventStore, sellerId),
     jobs
   };
 }
