@@ -325,4 +325,271 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
     inputSchema:z.object({marketplaceId:z.string().min(1),returnId:z.string().min(1)})
   },async input=>toolResult(await runtime().externalFulfillment.getReturn(input.marketplaceId,input.returnId)));
 
+
+  server.registerTool('update_inbound_plan_name',{
+    description:'Rename an FBA inbound plan. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      name:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.updatePlanName(
+    input.marketplaceId,input.inboundPlanId,input.name,input.approved
+  )));
+
+  server.registerTool('list_inbound_packing_group_boxes',{
+    description:'List boxes for an inbound packing group.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      packingGroupId:z.string().min(1),
+      paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.listPackingGroupBoxes(
+    input.marketplaceId,input.inboundPlanId,input.packingGroupId,input.paginationToken
+  )));
+
+  server.registerTool('list_inbound_shipment_items',{
+    description:'List items in one FBA inbound shipment.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.listShipmentItems(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken
+  )));
+
+  server.registerTool('list_inbound_shipment_boxes',{
+    description:'List boxes in one FBA inbound shipment.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.listShipmentBoxes(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken
+  )));
+
+  server.registerTool('list_inbound_shipment_pallets',{
+    description:'List pallets in one FBA inbound shipment.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      paginationToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.listShipmentPallets(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.paginationToken
+  )));
+
+  server.registerTool('update_inbound_shipment_name',{
+    description:'Rename an FBA inbound shipment. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      name:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.updateShipmentName(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.name,input.approved
+  )));
+
+  server.registerTool('update_inbound_source_address',{
+    description:'Update source address for an FBA inbound shipment. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      inboundPlanId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fbaInbound.updateShipmentSourceAddress(
+    input.marketplaceId,input.inboundPlanId,input.shipmentId,input.body,input.approved
+  )));
+
+  server.registerTool('create_inbound_item_labels',{
+    description:'Create marketplace item labels for FBA inbound items.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown()
+    })
+  },async input=>toolResult(await runtime().fbaInbound.createMarketplaceItemLabels(
+    input.marketplaceId,input.body
+  )));
+
+  server.registerTool('list_fulfillment_orders',{
+    description:'List MCF/Fulfillment Outbound orders.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      queryStartDate:z.string().min(1),
+      nextToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.list(
+    input.marketplaceId,input.queryStartDate,input.nextToken
+  )));
+
+  server.registerTool('get_fulfillment_order',{
+    description:'Get one MCF/Fulfillment Outbound order.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      sellerFulfillmentOrderId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.get(
+    input.marketplaceId,input.sellerFulfillmentOrderId
+  )));
+
+  server.registerTool('update_fulfillment_order',{
+    description:'Update an MCF/Fulfillment Outbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      sellerFulfillmentOrderId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.update(
+    input.marketplaceId,input.sellerFulfillmentOrderId,input.body,input.approved
+  )));
+
+  server.registerTool('cancel_fulfillment_order',{
+    description:'Cancel an MCF/Fulfillment Outbound order. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      sellerFulfillmentOrderId:z.string().min(1),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.cancel(
+    input.marketplaceId,input.sellerFulfillmentOrderId,input.approved
+  )));
+
+  server.registerTool('get_fulfillment_tracking',{
+    description:'Get MCF/Fulfillment Outbound package tracking details.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      packageTrackingId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.tracking(
+    input.marketplaceId,input.packageTrackingId
+  )));
+
+  server.registerTool('create_fulfillment_return',{
+    description:'Create an MCF/Fulfillment Outbound return. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      sellerFulfillmentOrderId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().fulfillmentOutbound.createReturn(
+    input.marketplaceId,input.sellerFulfillmentOrderId,input.body,input.approved
+  )));
+
+  server.registerTool('get_supply_source',{
+    description:'Get one Supply Source.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      supplySourceId:z.string().min(1)
+    })
+  },async input=>toolResult(await runtime().supplySources.get(
+    input.marketplaceId,input.supplySourceId
+  )));
+
+  server.registerTool('create_supply_source',{
+    description:'Create a Supply Source. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().supplySources.create(
+    input.marketplaceId,input.body,input.approved
+  )));
+
+  server.registerTool('update_supply_source',{
+    description:'Update a Supply Source. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      supplySourceId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().supplySources.update(
+    input.marketplaceId,input.supplySourceId,input.body,input.approved
+  )));
+
+  server.registerTool('update_supply_source_status',{
+    description:'Activate or deactivate a Supply Source. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      supplySourceId:z.string().min(1),
+      status:z.enum(['Active','Inactive']),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().supplySources.updateStatus(
+    input.marketplaceId,input.supplySourceId,input.status,input.approved
+  )));
+
+  server.registerTool('list_awd_inbound_shipments',{
+    description:'List Amazon Warehousing and Distribution inbound shipments.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
+    })
+  },async input=>toolResult(await runtime().awd.listInboundShipments(
+    input.marketplaceId,input.query
+  )));
+
+  server.registerTool('external_fulfillment_update_package',{
+    description:'Update an External Fulfillment package. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      packageId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.updatePackage(
+    input.marketplaceId,input.shipmentId,input.packageId,input.body,input.approved
+  )));
+
+  server.registerTool('external_fulfillment_update_package_status',{
+    description:'Update External Fulfillment package status. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      packageId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.updatePackageStatus(
+    input.marketplaceId,input.shipmentId,input.packageId,input.body,input.approved
+  )));
+
+  server.registerTool('external_fulfillment_shipping_options',{
+    description:'Retrieve External Fulfillment shipping options.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      query:z.record(z.union([z.string(),z.number(),z.boolean()])).default({})
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.retrieveShippingOptions(
+    input.marketplaceId,input.shipmentId,input.query
+  )));
+
+  server.registerTool('external_fulfillment_generate_invoice',{
+    description:'Generate an External Fulfillment invoice. Requires one-time owner approval.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      shipmentId:z.string().min(1),
+      body:z.unknown(),
+      approved:z.literal(true)
+    })
+  },async input=>toolResult(await runtime().externalFulfillment.generateInvoice(
+    input.marketplaceId,input.shipmentId,input.body,input.approved
+  )));
+
 }
