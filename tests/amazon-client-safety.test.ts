@@ -133,4 +133,52 @@ describe('AmazonClient safety', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('fails closed before a mutation if durable audit evidence cannot be written', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const failingAudit = {
+      async append() { throw new Error('disk unavailable'); }
+    };
+
+    const client = new AmazonClient(
+      tokenProvider,
+      undefined,
+      { store: failingAudit, sellerId: 'SELLER1' }
+    );
+
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', { body: { value: 3 } })
+    ).rejects.toThrow(/disk unavailable/);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps read availability when the audit sink is temporarily unavailable', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const failingAudit = {
+      async append() { throw new Error('disk unavailable'); }
+    };
+
+    const client = new AmazonClient(
+      tokenProvider,
+      undefined,
+      { store: failingAudit, sellerId: 'SELLER1' }
+    );
+
+    await expect(
+      client.request(readOp, 'ATVPDKIKX0DER')
+    ).resolves.toEqual({ ok: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
 });
