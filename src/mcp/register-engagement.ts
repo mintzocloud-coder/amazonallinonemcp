@@ -284,4 +284,24 @@ export function registerEngagementTools(server:McpServer,runtime:()=>AmazonRunti
     input.marketplaceId,input.body
   )));
 
+
+  server.registerTool('list_aplus_asin_relations',{
+    description:'List ASIN relations for an A+ Content document.',
+    inputSchema:z.object({
+      marketplaceId:z.string().min(1),
+      contentReferenceKey:z.string().min(1),
+      includedDataSet:z.string().optional(),
+      asinSet:z.array(z.string().min(10)).optional(),
+      pageToken:z.string().optional()
+    })
+  },async input=>toolResult(await runtime().aplus.listAsins(
+    input.marketplaceId,
+    input.contentReferenceKey,
+    {
+      includedDataSet:input.includedDataSet,
+      asinSet:input.asinSet,
+      pageToken:input.pageToken
+    }
+  )));
+
 }
