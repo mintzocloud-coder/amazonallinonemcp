@@ -7,6 +7,7 @@ export interface ApprovalGrant {
   approvalId: string;
   toolName: string;
   sellerId: string;
+  scopeId?: string;
   marketplaceId?: string;
   expiresAt: number;
 }
@@ -15,7 +16,7 @@ interface ApprovalPayload {
   jti: string;
   toolName: string;
   sellerId: string;
-  marketplaceId?: string;
+  scopeId?: string;
   iat: number;
   exp: number;
 }
@@ -92,6 +93,7 @@ export class ApprovalAuthority {
   issue(input: {
     toolName: string;
     sellerId: string;
+    scopeId?: string;
     marketplaceId?: string;
     expiresInSeconds?: number;
   }): { token: string; grant: ApprovalGrant } {
@@ -101,7 +103,7 @@ export class ApprovalAuthority {
       jti: randomUUID(),
       toolName: input.toolName,
       sellerId: input.sellerId,
-      marketplaceId: input.marketplaceId,
+      scopeId: input.scopeId ?? input.marketplaceId,
       iat: now,
       exp: now + ttl
     };
@@ -115,7 +117,12 @@ export class ApprovalAuthority {
 
   async verifyAndConsume(
     token: string,
-    expected: { toolName: string; sellerId: string; marketplaceId?: string }
+    expected: {
+      toolName: string;
+      sellerId: string;
+      scopeId?: string;
+      marketplaceId?: string;
+    }
   ): Promise<ApprovalGrant> {
     const [encoded, signature, extra] = token.split('.');
     if (!encoded || !signature || extra) throw new Error('Malformed approval token');
@@ -130,8 +137,10 @@ export class ApprovalAuthority {
     if (payload.exp <= now) throw new Error('Approval token expired');
     if (payload.toolName !== expected.toolName) throw new Error('Approval tool scope mismatch');
     if (payload.sellerId !== expected.sellerId) throw new Error('Approval seller scope mismatch');
-    if (payload.marketplaceId && payload.marketplaceId !== expected.marketplaceId) {
-      throw new Error('Approval marketplace scope mismatch');
+
+    const expectedScope = expected.scopeId ?? expected.marketplaceId;
+    if (payload.scopeId && payload.scopeId !== expectedScope) {
+      throw new Error('Approval resource scope mismatch');
     }
 
     await this.replay.consume(payload.jti, payload.exp);
@@ -147,7 +156,8 @@ export class ApprovalAuthority {
       approvalId: payload.jti,
       toolName: payload.toolName,
       sellerId: payload.sellerId,
-      marketplaceId: payload.marketplaceId,
+      scopeId: payload.scopeId,
+      marketplaceId: payload.scopeId,
       expiresAt: payload.exp
     };
   }
