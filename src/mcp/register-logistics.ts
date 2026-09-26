@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AmazonRuntime } from '../runtime.js';
 import { toolResult } from './result.js';
+import { redact } from '../core/redaction.js';
 
 export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntime):void {
   server.registerTool('get_fba_inbound_eligibility',{
@@ -207,7 +208,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
   },async input=>toolResult(await runtime().merchantFulfillment.createShipment(input.marketplaceId,input.body,input.approved)));
 
   server.registerTool('get_merchant_fulfillment_shipment',{
-    description:'Get Merchant Fulfillment shipment details using an internal short-lived RDT. Raw RDT and PII are never exposed.',
+    description:'Get Merchant Fulfillment shipment details using an internal short-lived RDT. Raw RDT is never exposed and PII is redacted before the MCP response.',
     inputSchema:z.object({marketplaceId:z.string().min(1),shipmentId:z.string().min(1)})
   },async input=>{
     const rt=runtime();
@@ -221,7 +222,7 @@ export function registerLogisticsTools(server:McpServer,runtime:()=>AmazonRuntim
       input.shipmentId,
       rdt.restrictedDataToken
     );
-    return toolResult(shipment);
+    return toolResult(redact(shipment));
   });
 
   server.registerTool('cancel_merchant_fulfillment_shipment',{
