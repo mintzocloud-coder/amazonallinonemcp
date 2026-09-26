@@ -4,6 +4,7 @@ import type { RiskLevel } from '../core/types.js';
 import type { IdempotencyStore, MutationIdempotencyRecord } from '../core/idempotency.js';
 import type { AccessTokenProvider } from '../auth/lwa.js';
 import type { AdsProfile, AdsRegion } from './context.js';
+import { recordApiResult } from '../observability/metrics.js';
 
 export interface AdsOperation {
   id: string;
@@ -99,6 +100,7 @@ export class AdsClient {
         | MutationIdempotencyRecord
         | undefined;
       if (previous && previous.expiresAt > Date.now()) {
+        recordApiResult('ads', operation.id, 'duplicate');
         throw new AdsDuplicateMutationError(
           previous.state === 'ambiguous'
             ? 'Identical Ads mutation is blocked because a previous attempt has unknown outcome'
@@ -146,6 +148,7 @@ export class AdsClient {
         });
       } catch (error) {
         if (!mutation && attempt < retries) {
+          recordApiResult('ads', operation.id, 'retry');
           await this.backoff(attempt);
           continue;
         }
@@ -166,6 +169,7 @@ export class AdsClient {
           error: 'Network failure before a definitive Amazon Ads response'
         });
         if (mutation) {
+          recordApiResult('ads', operation.id, 'ambiguous');
           throw new AdsAmbiguousMutationError(
             'Amazon Ads mutation outcome is unknown after a network failure'
           );
@@ -183,6 +187,7 @@ export class AdsClient {
       );
 
       if (response.status === 401 && !refreshed) {
+        recordApiResult('ads', operation.id, 'retry');
         this.tokenProvider.clear();
         refreshed = true;
         continue;
@@ -210,6 +215,7 @@ export class AdsClient {
           httpStatus: response.status,
           attempts: attempt + 1
         });
+        recordApiResult('ads', operation.id, 'success');
         return result;
       }
 
@@ -246,15 +252,18 @@ export class AdsClient {
           error: `Amazon Ads API ${response.status}`
         });
         if (mutation && serverError) {
+          recordApiResult('ads', operation.id, 'ambiguous');
           throw new AdsAmbiguousMutationError(
             `Amazon Ads API ${response.status}; mutation outcome is unknown`
           );
         }
+        recordApiResult('ads', operation.id, 'failure');
         throw new Error(
           `Amazon Ads API ${response.status}: ${typeof body === 'string' ? body : JSON.stringify(body)}`
         );
       }
 
+      recordApiResult('ads', operation.id, 'retry');
       const retryAfter = Number(response.headers.get('retry-after'));
       if (Number.isFinite(retryAfter) && retryAfter > 0) {
         await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
