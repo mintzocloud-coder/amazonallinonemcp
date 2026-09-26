@@ -95,7 +95,9 @@ export class AmazonClient {
         throw new DuplicateMutationError(
           previous.state === 'ambiguous'
             ? 'Identical mutation is blocked because a previous attempt has an unknown outcome; read back Amazon state before retrying'
-            : 'Identical mutation already completed within the idempotency window'
+            : previous.state === 'inflight'
+              ? 'Identical mutation is already in progress on another request'
+              : 'Identical mutation already completed within the idempotency window'
         );
       }
     }
@@ -115,6 +117,7 @@ export class AmazonClient {
 
     const retries = init.retries ?? 4;
     let refreshed = false;
+    let mutationReserved=false;
 
     for (let attempt = 0; attempt <= retries; attempt++) {
       await this.limiter.acquire(operation.id, {
@@ -123,6 +126,27 @@ export class AmazonClient {
       });
 
       const token = await this.tokenManager.getAccessToken();
+      if(
+        mutationKey &&
+        this.idempotency &&
+        !mutationReserved &&
+        this.idempotency.store.reserve
+      ){
+        const reserved=await this.idempotency.store.reserve(
+          mutationKey,
+          {
+            state:'inflight',
+            expiresAt:Date.now()+this.idempotency.windowMs
+          } satisfies MutationIdempotencyRecord
+        );
+        if(!reserved){
+          recordApiResult('spapi',operation.id,'duplicate');
+          throw new DuplicateMutationError(
+            'Identical mutation is already in progress or was completed by another request'
+          );
+        }
+        mutationReserved=true;
+      }
       let response: Response;
 
       try {
@@ -239,6 +263,9 @@ export class AmazonClient {
             `Amazon API ${response.status}`
           );
         }
+        if(mutationKey&&!serverError){
+          await this.releaseMutation(mutationKey);
+        }
 
         await this.auditRecord(operation, {
           actionId,
@@ -296,6 +323,11 @@ export class AmazonClient {
       500 * 2 ** attempt + Math.floor(Math.random() * 250)
     );
     await new Promise(resolve => setTimeout(resolve, delay));
+  }
+
+  private async releaseMutation(key:string):Promise<void> {
+    if(!this.idempotency?.store.delete)return;
+    await this.idempotency.store.delete(key);
   }
 
   private async markMutation(
