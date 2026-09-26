@@ -4,6 +4,12 @@ import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
 import { ListingsService } from './domains/listings.js';
 import { ListingsFeedService } from './domains/feeds.js';
+import { SellersService } from './domains/sellers.js';
+import { CatalogService } from './domains/catalog.js';
+import { ProductTypesService } from './domains/product-types.js';
+import { ListingRestrictionsService } from './domains/listing-restrictions.js';
+import { InventoryService } from './domains/inventory.js';
+import { DataKioskService } from './domains/data-kiosk.js';
 
 export function createRuntime(env = process.env) {
   const clientId = env.LWA_CLIENT_ID;
@@ -24,6 +30,12 @@ export function createRuntime(env = process.env) {
     orders: new OrdersV2026(client),
     finances: new FinancesV2024(client),
     listings: new ListingsService(client, sellerId),
-    feeds: new ListingsFeedService(client)
+    feeds: new ListingsFeedService(client),
+    sellers: new SellersService(client),
+    catalog: new CatalogService(client),
+    productTypes: new ProductTypesService(client, sellerId),
+    restrictions: new ListingRestrictionsService(client, sellerId),
+    inventory: new InventoryService(client),
+    dataKiosk: new DataKioskService(client)
   };
 }
