@@ -1,10 +1,14 @@
+import { redact } from '../core/redaction.js';
+
 export function toolResult(value: unknown) {
+  const safeValue = redact(value);
   const structured =
-    value && typeof value === 'object'
-      ? value as Record<string, unknown>
-      : { value };
+    safeValue && typeof safeValue === 'object'
+      ? safeValue as Record<string, unknown>
+      : { value: safeValue };
+
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
+    content: [{ type: 'text' as const, text: JSON.stringify(safeValue, null, 2) }],
     structuredContent: structured
   };
 }
