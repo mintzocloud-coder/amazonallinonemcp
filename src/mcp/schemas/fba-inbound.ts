@@ -165,3 +165,116 @@ export const fbaTrackingDetailsBodySchema=z.object({
 
 export const fbaPlanNameSchema=z.string().min(1).max(40);
 export const fbaShipmentNameSchema=z.string().min(1).max(100);
+
+
+const inboundItemInput=z.object({
+  expiration:isoDate.optional(),
+  labelOwner:z.enum(['AMAZON','SELLER','NONE']),
+  manufacturingLotCode:z.string().min(1).max(256).optional(),
+  msku:z.string().min(1).max(255),
+  prepOwner:z.enum(['AMAZON','SELLER','NONE']),
+  quantity:z.number().int().min(1).max(500000)
+}).strict();
+
+const inboundSourceAddress=z.object({
+  addressLine1:z.string().min(1).max(180),
+  addressLine2:z.string().min(1).max(60).optional(),
+  city:z.string().min(1).max(30),
+  companyName:z.string().min(1).max(50).optional(),
+  countryCode:z.string().regex(/^[A-Z]{2}$/),
+  districtOrCounty:z.string().min(1).max(50).optional(),
+  email:z.string().min(1).max(1024).optional(),
+  name:z.string().min(1).max(50),
+  phoneNumber:z.string().min(1).max(20),
+  postalCode:z.string().min(1).max(32),
+  stateOrProvinceCode:z.string().min(1).max(64).optional()
+}).strict();
+
+export const fbaCreateInboundPlanBodySchema=z.object({
+  destinationMarketplaces:z.array(
+    z.string().min(1).max(20)
+  ).length(1),
+  items:z.array(inboundItemInput).min(1).max(2000),
+  name:z.string().min(1).max(40).optional(),
+  sourceAddress:inboundSourceAddress
+}).strict();
+
+export const fbaGeneratePlacementOptionsBodySchema=z.object({
+  customPlacement:z.array(
+    z.object({
+      items:z.array(inboundItemInput).min(1).max(2000),
+      warehouseId:z.string().min(1).max(1024)
+    }).strict()
+  ).optional()
+}).strict();
+
+const freightClass=z.enum([
+  'NONE','FC_50','FC_55','FC_60','FC_65','FC_70','FC_77_5',
+  'FC_85','FC_92_5','FC_100','FC_110','FC_125','FC_150',
+  'FC_175','FC_200','FC_250','FC_300','FC_400','FC_500'
+]);
+
+const transportationContact=z.object({
+  email:z.string().min(1).max(1024).optional(),
+  name:z.string().min(1).max(50),
+  phoneNumber:z.string().min(1).max(20)
+}).strict();
+
+const palletInput=z.object({
+  dimensions:dimensions.optional(),
+  quantity:z.number().int().min(1).max(10000),
+  stackability:z.enum(['STACKABLE','NON_STACKABLE']).optional(),
+  weight:weight.optional()
+}).strict();
+
+export const fbaGenerateTransportationOptionsBodySchema=z.object({
+  placementOptionId:z.string().regex(/^[a-zA-Z0-9-]{38}$/),
+  shipmentTransportationConfigurations:z.array(
+    z.object({
+      contactInformation:transportationContact.optional(),
+      freightInformation:z.object({
+        declaredValue:currency.optional(),
+        freightClass:freightClass.optional()
+      }).strict().optional(),
+      pallets:z.array(palletInput).optional(),
+      readyToShipWindow:z.object({
+        start:z.string().datetime()
+      }).strict(),
+      shipmentId:z.string().regex(/^[a-zA-Z0-9-]{38}$/)
+    }).strict()
+  ).min(1)
+}).strict();
+
+export const fbaConfirmTransportationOptionsBodySchema=z.object({
+  transportationSelections:z.array(
+    z.object({
+      contactInformation:transportationContact.optional(),
+      shipmentId:z.string().regex(/^[a-zA-Z0-9-]{38}$/),
+      transportationOptionId:z.string().regex(/^[a-zA-Z0-9-]{38}$/)
+    }).strict()
+  ).min(1)
+}).strict();
+
+export const fbaCreateMarketplaceItemLabelsBodySchema=z.object({
+  height:z.number().min(25).max(100).optional(),
+  labelType:z.enum([
+    'STANDARD_FORMAT',
+    'THERMAL_PRINTING'
+  ]),
+  localeCode:z.string()
+    .regex(/^[a-z]{2}_[A-Z]{2}$/)
+    .default('en_US'),
+  marketplaceId:z.string().min(1).max(20),
+  mskuQuantities:z.array(
+    z.object({
+      msku:z.string().min(1).max(255),
+      quantity:z.number().int().min(1).max(10000)
+    }).strict()
+  ).min(1).max(100),
+  pageType:z.enum([
+    'A4_21','A4_24','A4_24_64x33','A4_24_66x35',
+    'A4_24_70x36','A4_24_70x37','A4_24i','A4_27',
+    'A4_40_52x29','A4_44_48x25','Letter_30'
+  ]).optional(),
+  width:z.number().min(25).max(100).optional()
+}).strict();
