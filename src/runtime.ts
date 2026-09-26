@@ -1,5 +1,6 @@
 import { LwaTokenManager } from './auth/lwa.js';
 import { AmazonClient } from './core/amazon-client.js';
+import { MemoryJobStore } from './jobs/job-store.js';
 import { OrdersV2026 } from './domains/orders-v2026.js';
 import { FinancesV2024 } from './domains/finances-v2024.js';
 import { ListingsService } from './domains/listings.js';
@@ -10,6 +11,11 @@ import { ProductTypesService } from './domains/product-types.js';
 import { ListingRestrictionsService } from './domains/listing-restrictions.js';
 import { InventoryService } from './domains/inventory.js';
 import { DataKioskService } from './domains/data-kiosk.js';
+import { PricingService } from './domains/pricing.js';
+import { SalesService } from './domains/sales.js';
+import { FbaInboundV2024 } from './domains/fba-inbound-v2024.js';
+import { ReportsService } from './domains/reports.js';
+import { NotificationSubscriptionsService } from './domains/notification-subscriptions.js';
 
 export function createRuntime(env = process.env) {
   const clientId = env.LWA_CLIENT_ID;
@@ -25,6 +31,7 @@ export function createRuntime(env = process.env) {
 
   const tokenManager = new LwaTokenManager({ clientId, clientSecret, refreshToken });
   const client = new AmazonClient(tokenManager);
+  const jobs = new MemoryJobStore();
 
   return {
     orders: new OrdersV2026(client),
@@ -36,6 +43,12 @@ export function createRuntime(env = process.env) {
     productTypes: new ProductTypesService(client, sellerId),
     restrictions: new ListingRestrictionsService(client, sellerId),
     inventory: new InventoryService(client),
-    dataKiosk: new DataKioskService(client)
+    dataKiosk: new DataKioskService(client),
+    pricing: new PricingService(client, sellerId),
+    sales: new SalesService(client),
+    fbaInbound: new FbaInboundV2024(client),
+    reports: new ReportsService(client, jobs),
+    notificationSubscriptions: new NotificationSubscriptionsService(client),
+    jobs
   };
 }
