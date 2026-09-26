@@ -1,5 +1,5 @@
 import { digest, newActionId, type AuditStore } from '../core/audit.js';
-import { OperationRateLimiter } from '../core/rate-limiter.js';
+import { OperationRateLimiter, type RateLimiter } from '../core/rate-limiter.js';
 import type { RiskLevel } from '../core/types.js';
 import type { IdempotencyStore, MutationIdempotencyRecord } from '../core/idempotency.js';
 import type { AccessTokenProvider } from '../auth/lwa.js';
@@ -42,7 +42,7 @@ export class AdsClient {
     private readonly clientId: string,
     private readonly region: AdsRegion,
     private readonly profiles: readonly AdsProfile[],
-    private readonly limiter = new OperationRateLimiter(),
+    private readonly limiter:RateLimiter = new OperationRateLimiter(),
     private readonly audit?: AdsAuditContext,
     private readonly idempotency?: AdsIdempotencyContext
   ) {}
@@ -184,7 +184,7 @@ export class AdsClient {
         throw error;
       }
 
-      this.limiter.observe(
+      await this.limiter.observe(
         operation.id,
         response.headers.get('x-amzn-ratelimit-limit'),
         {
