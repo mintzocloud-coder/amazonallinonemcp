@@ -55,6 +55,27 @@ Back up the persistent state volume and the encryption key separately. Losing th
 key makes encrypted state unrecoverable. Storing the key beside the volume removes
 most of the value of encryption.
 
+### Restore procedure
+
+Restore the persistent state only while the MCP server is stopped:
+
+1. Stop the active container/process so no state files can change during restore.
+2. Restore the complete persistent state volume (the compose deployment uses
+   `/app/.data`) from the selected backup.
+3. Restore the exact matching `TOKEN_ENCRYPTION_KEY` from the separate secret
+   backup. Never generate a replacement key for existing encrypted state.
+4. Keep the restored state private to the service account and start exactly one
+   server instance.
+5. Check `/ready`, then validate Seller Central OAuth, Ads linkage and durable
+   job/notification reads before allowing writes.
+6. If any encrypted store fails authentication/decryption, stop the service and
+   re-check the backup/key pair. Do not let a fresh empty store overwrite the
+   restored files.
+
+CI includes a backup-delete-restore test covering Seller Central OAuth state,
+Amazon Ads sessions, durable jobs and notification events with the same
+encryption key.
+
 The built-in file stores are designed for a single active server process. Do not
 run multiple replicas against the same mounted files. A distributed persistence
 adapter is required before active-active scaling.
