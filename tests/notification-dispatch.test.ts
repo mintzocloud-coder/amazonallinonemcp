@@ -42,16 +42,15 @@ describe('notification proactive dispatch',()=>{
 
   it('uses wildcard handler for unknown notification types',async()=>{
     const mark=vi.fn()
-      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({status:'succeeded'});
     const store={
-      nextPending:vi.fn().mockResolvedValue({
+      claimNext:vi.fn().mockResolvedValue({
         id:'EVENT2',
         sellerId:'SELLER1',
         source:'sqs',
         event:{notificationType:'SOME_NEW_NOTIFICATION',payload:{}},
-        status:'pending',
-        attempts:0,
+        status:'processing',
+        attempts:1,
         receivedAt:new Date().toISOString(),
         updatedAt:new Date().toISOString()
       }),
