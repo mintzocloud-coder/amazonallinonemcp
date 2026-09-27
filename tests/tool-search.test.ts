@@ -80,7 +80,9 @@ describe('registerMetaTools', () => {
     expect(calls[0].name).toBe('search_tools');
 
     const result = await calls[0].handler({ query: 'get_order', limit: 5 });
-    const hits = result.structuredContent as Array<{ name: string; score: number }>;
+    // structuredContent is always an object per the MCP spec — arrays are
+    // wrapped as { items } (see toolResult).
+    const hits = (result.structuredContent as { items: Array<{ name: string; score: number }> }).items;
     expect(hits[0].name).toBe('get_order');
   });
 });

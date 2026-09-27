@@ -9,10 +9,15 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
  */
 export function toolResult(value: unknown) {
   const safeValue = redact(value);
+  // MCP requires structuredContent to be an object (record), never a bare
+  // array or primitive — some clients (e.g. ChatGPT) reject the whole tool
+  // result otherwise. Wrap non-object payloads so the shape is always valid.
   const structured =
-    safeValue && typeof safeValue === 'object'
-      ? safeValue as Record<string, unknown>
-      : { value: safeValue };
+    Array.isArray(safeValue)
+      ? { items: safeValue }
+      : safeValue && typeof safeValue === 'object'
+        ? safeValue as Record<string, unknown>
+        : { value: safeValue };
 
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(safeValue, null, 2) }],

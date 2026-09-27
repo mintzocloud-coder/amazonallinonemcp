@@ -118,6 +118,16 @@ describe('toolResult backward compatibility', () => {
     expect(result.structuredContent).toEqual({ value: 42 });
     expect(result.content[0].text).toBe('42');
   });
+
+  it('wraps arrays in { items } so structuredContent is always an object', () => {
+    const result = toolResult([{ a: 1 }, { a: 2 }]);
+    // MCP requires structuredContent to be a record; a bare array is rejected
+    // by strict clients (e.g. ChatGPT).
+    expect(Array.isArray(result.structuredContent)).toBe(false);
+    expect(result.structuredContent).toEqual({ items: [{ a: 1 }, { a: 2 }] });
+    // The human-readable text content keeps the raw array shape.
+    expect(result.content[0].text).toBe(JSON.stringify([{ a: 1 }, { a: 2 }], null, 2));
+  });
 });
 
 describe('guardToolHandler', () => {
