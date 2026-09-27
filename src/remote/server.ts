@@ -213,6 +213,12 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     ]
   });
 
+  // The server runs behind Caddy (reverse proxy), which sets X-Forwarded-For.
+  // Without trust proxy, the MCP SDK's OAuth rate limiter (express-rate-limit)
+  // throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR and cannot identify clients.
+  // Trust exactly one proxy hop (Caddy).
+  app.set('trust proxy',1);
+
   app.use(mcpAuthRouter({
     provider,
     issuerUrl,
