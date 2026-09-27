@@ -252,4 +252,115 @@ describe('Amazon Marketing Cloud',()=>{
       path:'/amc/audiences/metadata/AUD1'
     });
   });
+
+  it('uploads audience records and verifies the job read-back',async()=>{
+    const request=vi.fn()
+      .mockResolvedValueOnce({jobRequestId:'JOB1'})
+      .mockResolvedValueOnce({jobRequestId:'JOB1',status:'IN_PROGRESS'});
+    const service=new AmcService({request} as any);
+
+    await expect(service.uploadAudienceRecords('PROFILE1',{
+      audienceId:'AUD1',
+      records:[{hashedEmail:'abc123'}],
+      approved:true
+    })).rejects.toThrow(/Runtime owner approval required/);
+
+    const result=await withApprovalGrant(grant('ads_amc_upload_audience_records'),()=>
+      service.uploadAudienceRecords('PROFILE1',{
+        audienceId:'AUD1',
+        records:[{hashedEmail:'abc123'}],
+        targetResource:{connectionId:'CONN1'},
+        countryCode:'IN',
+        advertiserId:'ADV1',
+        approved:true
+      })
+    );
+    expect(result.verified).toBe(true);
+    expect(result.jobRequestId).toBe('JOB1');
+    const uploadOp=request.mock.calls[0][0];
+    expect(uploadOp.id).toBe('ads.amc.uploadAudienceRecords');
+    expect(uploadOp.method).toBe('POST');
+    expect(uploadOp.path).toBe('/amc/audiences/records');
+    expect(request.mock.calls[0][2].body).toMatchObject({
+      audienceId:'AUD1',
+      records:[{hashedEmail:'abc123'}],
+      targetResource:{connectionId:'CONN1'},
+      countryCode:'IN'
+    });
+    const statusOp=request.mock.calls[1][0];
+    expect(statusOp.id).toBe('ads.amc.getAudienceUploadStatus');
+    expect(statusOp.method).toBe('GET');
+    expect(statusOp.path).toBe('/amc/audiences/records/JOB1');
+  });
+
+  it('rejects audience record uploads with no records',async()=>{
+    const request=vi.fn();
+    const service=new AmcService({request} as any);
+    await withApprovalGrant(grant('ads_amc_upload_audience_records'),async()=>{
+      await expect(service.uploadAudienceRecords('PROFILE1',{
+        audienceId:'AUD1',
+        records:[],
+        approved:true
+      })).rejects.toThrow(/At least one audience record/);
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('polls an audience upload status by job request id',async()=>{
+    const request=vi.fn()
+      .mockResolvedValueOnce({jobRequestId:'JOB1',status:'SUCCESS'});
+    const service=new AmcService({request} as any);
+
+    const status=await service.getAudienceUploadStatus(
+      'PROFILE1','JOB1',{advertiserId:'ADV1'}
+    );
+    expect(status).toMatchObject({status:'SUCCESS'});
+    const statusOp=request.mock.calls[0][0];
+    expect(statusOp.id).toBe('ads.amc.getAudienceUploadStatus');
+    expect(statusOp.method).toBe('GET');
+    expect(statusOp.path).toBe('/amc/audiences/records/JOB1');
+    expect(request.mock.calls[0][2].headers).toMatchObject({
+      'Amazon-Advertising-API-AdvertiserId':'ADV1'
+    });
+  });
+
+  it('creates a lookalike audience from a seed',async()=>{
+    const request=vi.fn()
+      .mockResolvedValueOnce({audienceId:'AUD2',status:'CREATING'});
+    const service=new AmcService({request} as any);
+
+    await expect(service.createLookalikeAudience('PROFILE1',{
+      seedAudienceId:'AUD1',
+      approved:true
+    })).rejects.toThrow(/Runtime owner approval required/);
+
+    const result=await withApprovalGrant(grant('ads_amc_create_lookalike_audience'),()=>
+      service.createLookalikeAudience('PROFILE1',{
+        seedSqlQuery:'SELECT user_id FROM seed',
+        parameters:{targetProduct:'SPONSORED_ADS'},
+        approved:true
+      })
+    );
+    expect(result.unverifiedReadBack).toBe(true);
+    expect(result.result).toMatchObject({audienceId:'AUD2'});
+    const lookalikeOp=request.mock.calls[0][0];
+    expect(lookalikeOp.id).toBe('ads.amc.createLookalikeAudience');
+    expect(lookalikeOp.method).toBe('POST');
+    expect(lookalikeOp.path).toBe('/amc/audiences/lookalike');
+    expect(request.mock.calls[0][2].body).toMatchObject({
+      seedSqlQuery:'SELECT user_id FROM seed',
+      targetProduct:'SPONSORED_ADS'
+    });
+  });
+
+  it('requires a seed audience for lookalike creation',async()=>{
+    const request=vi.fn();
+    const service=new AmcService({request} as any);
+    await withApprovalGrant(grant('ads_amc_create_lookalike_audience'),async()=>{
+      await expect(service.createLookalikeAudience('PROFILE1',{
+        approved:true
+      })).rejects.toThrow(/seedAudienceId or seedSqlQuery/);
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
 });

@@ -95,7 +95,15 @@ const allowedDynamicSchemaTools=new Set([
 
   // JSON_LISTINGS_FEED messages are product-type/schema driven documents.
   'submit_json_listings_feed',
-  'start_json_listings_feed_job'
+  'start_json_listings_feed_job',
+
+  // AMC audience targetResource is a pre-configured connection mapping whose
+  // exact shape is not published in the official Audiences API guide.
+  'ads_amc_upload_audience_records',
+
+  // AMC lookalike execution parameters are guide-defined per use case, not a
+  // fixed published schema.
+  'ads_amc_create_lookalike_audience'
 ]);
 
 // Amazon Shipping v2 returns a rate-specific JSON schema from

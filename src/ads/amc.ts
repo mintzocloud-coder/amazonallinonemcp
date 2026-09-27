@@ -22,16 +22,23 @@ import type { AdsClient, AdsOperation } from './client.js';
 //   Audiences (data-provider / audience-management service)
 //     GET    /amc/audiences/connections/terms                       terms status
 //     GET    /amc/audiences/metadata/{audienceId}                   read metadata
+//     POST   /amc/audiences/records                               upload audience
+//                                                                 records (hashed
+//                                                                 PII) to AMC/DSP
+//     GET    /amc/audiences/records/{jobRequestId}                upload status
+//     POST   /amc/audiences/lookalike                             create rule-based
+//                                                                 lookalike audience
+//                                                                 execution
 //
 // Deliberately NOT implemented (no officially-published contract verified):
 //   - Workflow executions (on-demand runs): the official guides reference
 //     "Workflow Execution resources" but publish no exact method + path in the
 //     guides reachable for verification, so no endpoint is wired here. Use
 //     schedules to run queries; results land in the instance S3 bucket.
-//   - Audience write operations (PATCH terms, POST/PUT metadata, POST lookalike,
-//     POST records): official paths exist but the exact request-body schemas
-//     are not published in the verified guides, and PATCH terms accepts legal
-//     terms — a consequential action that must never be automated silently.
+//   - Audience terms acceptance (PATCH /amc/audiences/connections/terms) and
+//     audience metadata create/update (POST/PUT /amc/audiences/metadata): terms
+//     acceptance is a legal action that must never be automated silently, and
+//     the metadata write schemas are not published in the verified guides.
 
 function op(
   id:string,
@@ -109,6 +116,23 @@ export const OPS= {
     'getAudienceMetadata',
     'GET',
     '/amc/audiences/metadata/{audienceId}'
+  ),
+  uploadAudienceRecords:op(
+    'uploadAudienceRecords',
+    'POST',
+    '/amc/audiences/records',
+    'high-risk-write'
+  ),
+  getAudienceUploadStatus:op(
+    'getAudienceUploadStatus',
+    'GET',
+    '/amc/audiences/records/{jobRequestId}'
+  ),
+  createLookalikeAudience:op(
+    'createLookalikeAudience',
+    'POST',
+    '/amc/audiences/lookalike',
+    'high-risk-write'
   )
 } as const;
 
@@ -195,6 +219,30 @@ export interface AmcScheduleUpdateInput extends AmcContext {
   aggregationStartDay?:string;
   aggregationHourUtc?:number;
   scheduleEnabled?:boolean;
+}
+
+export interface AmcAudienceRecordsUploadInput extends AmcContext {
+  audienceId:string;
+  // Audience records with HASHED PII only (per the official hashing rules) —
+  // never raw emails, phone numbers, or other raw identifiers.
+  records:Array<Record<string,unknown>>;
+  // Pre-configured mapping of Amazon advertising entities (documented in the
+  // official Audiences API guide as the `targetResource` object).
+  targetResource?:Record<string,unknown>;
+  // ISO 3166 2-character country code the hashed data was collected in
+  // (e.g. "IN", "US"). Optional but recommended by the official guide.
+  countryCode?:string;
+}
+
+export interface AmcLookalikeCreateInput extends AmcContext {
+  // Seed audience: either an existing AMC audienceId, or the SQL query copied
+  // from an existing audience (per the official rule-based lookalike guide).
+  // The seed must resolve to between 500 and 500,000 user_ids or creation fails.
+  seedAudienceId?:string;
+  seedSqlQuery?:string;
+  // Extra lookalike parameters per the official guide (e.g. target product
+  // activation settings). Passed through verbatim.
+  parameters?:Record<string,unknown>;
 }
 
 export class AmcService {
@@ -560,5 +608,137 @@ export class AmcService {
       profileId,
       {headers:amcHeaders(context)}
     );
+  }
+
+  private audienceRecordsBody(input:{
+    audienceId:string;
+    records:Array<Record<string,unknown>>;
+    targetResource?:Record<string,unknown>;
+    countryCode?:string;
+  }):Record<string,unknown> {
+    return {
+      audienceId:input.audienceId,
+      records:input.records,
+      ...(input.targetResource!==undefined
+        ? {targetResource:input.targetResource}
+        : {}),
+      ...(input.countryCode!==undefined
+        ? {countryCode:input.countryCode}
+        : {})
+    };
+  }
+
+  async uploadAudienceRecords(
+    profileId:string,
+    input:AmcAudienceRecordsUploadInput & {approved?:boolean}
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+    if(!input.records.length){
+      throw new Error(
+        'At least one audience record is required for upload'
+      );
+    }
+
+    const result=await this.client.request<
+      Record<string,unknown>
+    >(
+      OPS.uploadAudienceRecords,
+      profileId,
+      {
+        body:this.audienceRecordsBody(input),
+        headers:amcHeaders(input)
+      }
+    );
+
+    // The upload is async: the official guide returns a jobRequestId whose
+    // status is polled via GET /amc/audiences/records/{jobRequestId}.
+    const jobRequestId=result.jobRequestId;
+    if(typeof jobRequestId!=='string'||!jobRequestId){
+      return {
+        result,
+        jobRequestId:undefined as string|undefined,
+        warning:'Upload response did not include a jobRequestId; status cannot be polled',
+        ...verificationEvidence({upload:null},['missing jobRequestId'])
+      };
+    }
+    const status=await this.getAudienceUploadStatus(
+      profileId,
+      jobRequestId,
+      input
+    );
+    const mismatches=deepSubsetMismatches(
+      status,
+      {jobRequestId},
+      '$.upload'
+    );
+    return {
+      result,
+      jobRequestId,
+      ...verificationEvidence({upload:status},mismatches)
+    };
+  }
+
+  getAudienceUploadStatus(
+    profileId:string,
+    jobRequestId:string,
+    context:AmcContext={}
+  ) {
+    return this.client.request<
+      Record<string,unknown>
+    >(
+      {
+        ...OPS.getAudienceUploadStatus,
+        path:bind(OPS.getAudienceUploadStatus.path,{jobRequestId})
+      },
+      profileId,
+      {headers:amcHeaders(context)}
+    );
+  }
+
+  async createLookalikeAudience(
+    profileId:string,
+    input:AmcLookalikeCreateInput & {approved?:boolean}
+  ) {
+    assertExecutionAllowed({
+      risk:'high-risk-write',
+      approved:input.approved
+    });
+    if(
+      input.seedAudienceId===undefined&&
+      input.seedSqlQuery===undefined
+    ){
+      throw new Error(
+        'Provide either seedAudienceId or seedSqlQuery for the lookalike seed audience'
+      );
+    }
+
+    const result=await this.client.request<
+      Record<string,unknown>
+    >(
+      OPS.createLookalikeAudience,
+      profileId,
+      {
+        body:{
+          ...(input.seedAudienceId!==undefined
+            ? {seedAudienceId:input.seedAudienceId}
+            : {}),
+          ...(input.seedSqlQuery!==undefined
+            ? {seedSqlQuery:input.seedSqlQuery}
+            : {}),
+          ...(input.parameters!==undefined
+            ? input.parameters
+            : {})
+        },
+        headers:amcHeaders(input)
+      }
+    );
+
+    // No verified read-back endpoint exists for lookalike executions, so no
+    // verification claim is made here: confirm the created audience in the AMC
+    // UI or via ads_amc_get_audience_metadata once its audienceId is known.
+    return {result,unverifiedReadBack:true};
   }
 }

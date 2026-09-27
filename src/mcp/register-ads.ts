@@ -2161,7 +2161,7 @@ export function registerAdsTools(
 
   server.registerTool('ads_amc_get_audience_metadata',{
     description:
-      'Fetch one AMC data-provider audience\'s metadata by its audienceId. Requires profileId (find via ads_list_profiles) and audienceId; optional advertiserId/marketplaceId. Read-only. Audience write operations (create/update metadata, lookalike, record uploads) are intentionally not exposed: their exact request schemas are not published in the verified official guides.',
+      'Fetch one AMC data-provider audience\'s metadata by its audienceId. Requires profileId (find via ads_list_profiles) and audienceId; optional advertiserId/marketplaceId. Read-only.',
     inputSchema:z.object({
       profileId:z.string().min(1),
       audienceId:z.string().min(1),
@@ -2173,6 +2173,65 @@ export function registerAdsTools(
     return await new AmcService(ads.client).getAudienceMetadata(
       input.profileId,
       input.audienceId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_upload_audience_records',{
+    description:
+      'Upload audience records to AMC and/or Amazon DSP (official Audiences API: POST /amc/audiences/records). Requires profileId (find via ads_list_profiles), audienceId, and records — records must contain HASHED PII only per Amazon\'s hashing rules; never pass raw emails, phone numbers, or raw identifiers. Optional targetResource (pre-configured entity mapping) and countryCode (ISO 3166, e.g. IN — recommended). Async: returns a jobRequestId whose status is read back automatically and can be re-polled with ads_amc_get_audience_upload_status. Mutating write: requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      audienceId:z.string().min(1),
+      records:z.array(z.record(z.string(),z.string())).min(1),
+      targetResource:z.record(z.string(),z.unknown()).optional(),
+      countryCode:z.string().length(2).optional(),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads AMC upload audience records' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).uploadAudienceRecords(
+      input.profileId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_get_audience_upload_status',{
+    description:
+      'Check an AMC audience records upload\'s status by its jobRequestId (official Audiences API: GET /amc/audiences/records/{jobRequestId}). Use after ads_amc_upload_audience_records. Requires profileId (find via ads_list_profiles) and jobRequestId. Read-only.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      jobRequestId:z.string().min(1),
+      ...amcContextSchema
+    }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads AMC get audience upload status' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).getAudienceUploadStatus(
+      input.profileId,
+      input.jobRequestId,
+      input
+    );
+  }));
+
+  server.registerTool('ads_amc_create_lookalike_audience',{
+    description:
+      'Create a rule-based lookalike audience in AMC (official API: POST /amc/audiences/lookalike) — starts the execution workflow that builds the lookalike and activates it in the target product. Requires profileId (find via ads_list_profiles) and a seed audience: either seedAudienceId (an existing AMC audience) or seedSqlQuery (the SQL copied from an existing audience). The seed must resolve to 500–500,000 user_ids or creation fails. No verified read-back endpoint exists, so confirm the created audience in the AMC UI or via ads_amc_get_audience_metadata. Mutating write: requires owner approval — confirm with the user before calling.',
+    inputSchema:z.object({
+      profileId:z.string().min(1),
+      seedAudienceId:z.string().min(1).optional(),
+      seedSqlQuery:z.string().min(1).optional(),
+      parameters:z.record(z.string(),z.unknown()).optional(),
+      approved:z.literal(true),
+      ...amcContextSchema
+    }),
+    annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, title: 'Ads AMC create lookalike audience' }
+  },input=>guardToolHandler(async () => {
+    const ads=runtime();
+    return await new AmcService(ads.client).createLookalikeAudience(
+      input.profileId,
       input
     );
   }));

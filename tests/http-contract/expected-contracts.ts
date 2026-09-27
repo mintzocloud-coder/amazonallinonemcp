@@ -41,6 +41,9 @@ export const EXPECTED_CONTRACTS: Record<string, ExpectedContract> = {
   "ads.amc.updateSchedule": { method: "PUT", path: "/amc/reporting/{instanceId}/schedules/{scheduleId}", source: "ads: advertising.amazon.com official AMC schedule-workflow guide" }, // already asserted in tests/ads-amc.test.ts
   "ads.amc.getTerms": { method: "GET", path: "/amc/audiences/connections/terms", source: "ads: advertising.amazon.com official AMC audience-management-service guide" },
   "ads.amc.getAudienceMetadata": { method: "GET", path: "/amc/audiences/metadata/{audienceId}", source: "ads: advertising.amazon.com official AMC audience-management-service guide" },
+  "ads.amc.uploadAudienceRecords": { method: "POST", path: "/amc/audiences/records", source: "ads: advertising.amazon.com official AMC audience-management-service guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.getAudienceUploadStatus": { method: "GET", path: "/amc/audiences/records/{jobRequestId}", source: "ads: advertising.amazon.com official AMC audience-management-service guide" }, // already asserted in tests/ads-amc.test.ts
+  "ads.amc.createLookalikeAudience": { method: "POST", path: "/amc/audiences/lookalike", source: "ads: advertising.amazon.com official AMC rule-based-lookalike guide" }, // already asserted in tests/ads-amc.test.ts
   "ads.streams.createSubscription": { method: "POST", path: "/streams/subscriptions", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" }, // already asserted in tests/ads-marketing-stream.test.ts
   "ads.streams.listSubscriptions": { method: "GET", path: "/streams/subscriptions", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" },
   "ads.streams.getSubscription": { method: "GET", path: "/streams/subscriptions/{subscriptionId}", source: "ads: official Ads Postman collection; amazon-ad-api SDK reference" },

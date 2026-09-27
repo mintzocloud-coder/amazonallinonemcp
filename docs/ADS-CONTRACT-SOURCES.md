@@ -1,6 +1,6 @@
 # Amazon Ads Contract Sources
 
-Last audited: 2026-09-26
+Last audited: 2026-09-27
 
 This document records the contract provenance for Amazon Ads capabilities in
 this repository. It exists to prevent accidental reintroduction of legacy
@@ -149,11 +149,25 @@ Advanced Tools Center guides (verified 2026-09-27):
 - `guides/amazon-marketing-cloud/audiences/audience-management-service`
   - `GET /amc/audiences/connections/terms` (terms acceptance status)
   - `GET /amc/audiences/metadata/{audienceId}` (audience metadata read)
+  - `POST /amc/audiences/records` (upload audience records to AMC/DSP;
+    accepts one or more audience records in the payload, returns
+    `jobRequestId`; PII must be hashed per Amazon's hashing rules;
+    documented body fields: `audienceId` (from `POST
+    /amc/audiences/metadata`), `records`, `targetResource` (pre-configured
+    entity mapping), `countryCode` (ISO 3166, recommended))
+  - `GET /amc/audiences/records/{jobRequestId}` (audience upload status)
   - Officially documented but intentionally NOT implemented: `POST`/`PUT`
-    metadata, `POST` lookalike, `POST` records, `PATCH` terms — the exact
-    request-body schemas are not published in the verified guides, and `PATCH`
-    terms accepts legal terms, a consequential action that must never be
-    automated silently
+    metadata and `PATCH` terms — `PATCH` terms accepts legal terms, a
+    consequential action that must never be automated silently, and the
+    metadata write schemas are not published in the verified guides
+- `guides/amazon-marketing-cloud/audiences/rule-based-lookalike`
+  - `POST /amc/audiences/lookalike` (creates rule-based audience lookalike
+    execution metadata; starts the execution workflow and activates the
+    audience in the target product; seed audience supplied as an existing
+    audience or its copied SQL query; seed must resolve to 500–500,000
+    `user_id` values or creation fails)
+  - No verified read-back endpoint exists for lookalike executions, so the
+    tool returns the creation result without a verification claim
 
 ### Intentionally withheld AMC operations
 
@@ -189,11 +203,15 @@ the tenant's own AWS consumer, outside this MCP surface.
 
 ## Amazon DSP
 
-No DSP tools are implemented (verified 2026-09-27). DSP API access is gated
-beyond standard Ads API approval: the account needs self-service DSP with
-advertiser consent (managed-service accounts cannot manage campaigns through
-the API), and no exact official DSP campaign-management method + path contract
-was verifiable against Amazon-owned documentation. Amazon announced a DSP
-Commitments API (new `/adsApi/v1/commitments/*` endpoints) via its official
-what's-new channel; it covers publisher commitments only and remains a future
-integration lead, not an implemented tool.
+No DSP tools are implemented (verified 2026-09-27). DSP API contracts DO
+exist on the official surface — DSP Campaign Management APIs (display,
+streaming TV, online video, and audio ad-group inventory types), Inventory
+Management Unified APIs (deals, supplier proposals, inventory groups, open
+beta March 2026), and the DSP Commitments API (`/adsApi/v1/commitments/*`,
+six endpoints) — but access is gated beyond standard Ads API approval: the
+account needs self-service DSP with advertiser consent (managed-service
+accounts cannot manage campaigns through the API), and the API application
+itself must be approved and allowlisted per solution/account. DSP advertisers
+are enterprise-scale buyers, outside this product's seller-ops target segment,
+and no DSP-enabled test account exists to validate tool behavior. DSP tools
+remain a gated future integration lead, not an implemented tool.
