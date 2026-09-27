@@ -26,14 +26,6 @@ services:
     security_opt:
       - no-new-privileges:true
 
-volumes:
-  amazon_mcp_state:
-
-  # Caddy data (certificates) and config persist across restarts.
-  caddy_data:
-  caddy_config:
-
-services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -51,3 +43,9 @@ services:
     depends_on:
       amazon-mcp:
         condition: service_healthy
+
+volumes:
+  amazon_mcp_state:
+  # Caddy data (certificates) and config persist across restarts.
+  caddy_data:
+  caddy_config:

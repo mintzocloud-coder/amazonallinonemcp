@@ -9,13 +9,22 @@
 # Required MCP headers (Authorization, Mcp-Session-Id, X-Owner-Approval-Token)
 # are forwarded untouched; the /health endpoint stays reachable for the
 # container healthcheck through the same proxy.
+{
+	# Generous timeouts: MCP tool calls (reports, feeds) can run long.
+	servers {
+		timeouts {
+			read_body 60s
+			read_header 30s
+			write 300s
+			idle 300s
+		}
+	}
+}
 
 {$MCP_DOMAIN} {
-	reverse_proxy amazon-mcp:3000 {
-		# Preserve client IP for logs / rate limiting.
-		header_up X-Forwarded-For {remote_host}
-		header_up X-Forwarded-Proto {scheme}
-	}
+	# X-Forwarded-For / X-Forwarded-Proto are passed by default,
+	# preserving the client IP for logs / rate limiting.
+	reverse_proxy amazon-mcp:3000
 
 	# Security headers on every response.
 	header {
@@ -24,14 +33,6 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 		-Server
-	}
-
-	# Generous timeouts: MCP tool calls (reports, feeds) can run long.
-	timeouts {
-		read_body 60s
-		read_header 30s
-		write 300s
-		idle 300s
 	}
 
 	log {
