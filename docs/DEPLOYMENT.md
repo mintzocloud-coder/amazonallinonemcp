@@ -36,6 +36,28 @@ Preserve the `Authorization`, `Mcp-Session-Id`, and
 
 Do not publish the container directly over plaintext HTTP.
 
+### Domain deployment with automatic TLS (Caddy)
+
+The repo ships a Caddy reverse proxy that obtains and renews Let's Encrypt
+certificates automatically:
+
+1. At your domain registrar, add a DNS **A record** for the chosen subdomain
+   (recommended: `mcp.dhanasvi.com`) pointing at the host's public IP. Root
+   domains work too, but a subdomain keeps the future website separate.
+2. In `.env`, set:
+   - `MCP_DOMAIN=mcp.dhanasvi.com` (must match the DNS record)
+   - `MCP_SERVER_URL=https://mcp.dhanasvi.com` (the public MCP endpoint)
+   - `LWA_REDIRECT_URI=https://mcp.dhanasvi.com/oauth/amazon/callback`
+     (register this exact URI in the Seller Central LWA application;
+     Ads uses `/oauth/ads/callback`)
+   - All secrets from the container-deployment checklist above.
+3. Start with `docker compose --profile proxy up -d --build`.
+4. Verify `https://mcp.dhanasvi.com/health` and `/ready` before linking sellers.
+
+When the proxy profile is in use, the MCP container's port 3000 only needs to
+be reachable by Caddy on the internal network; remove the host port mapping if
+the host has no other local consumer.
+
 ## State and backups
 
 Encrypted at rest with `TOKEN_ENCRYPTION_KEY`:

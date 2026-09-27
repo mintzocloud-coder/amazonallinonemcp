@@ -28,3 +28,26 @@ services:
 
 volumes:
   amazon_mcp_state:
+
+  # Caddy data (certificates) and config persist across restarts.
+  caddy_data:
+  caddy_config:
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles:
+      - proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      MCP_DOMAIN: ${MCP_DOMAIN:?Set MCP_DOMAIN in .env (e.g. mcp.dhanasvi.com)}
+    depends_on:
+      amazon-mcp:
+        condition: service_healthy

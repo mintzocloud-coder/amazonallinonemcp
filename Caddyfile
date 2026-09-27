@@ -1,0 +1,41 @@
+# Caddy reverse proxy for the Amazon All-in-One MCP remote server.
+#
+# Usage:
+#   1. Set MCP_DOMAIN in your .env (e.g. mcp.dhanasvi.com).
+#   2. Point the domain's DNS A record at this host.
+#   3. Run: docker compose --profile proxy up -d --build
+#
+# Caddy obtains and renews the Let's Encrypt certificate automatically.
+# Required MCP headers (Authorization, Mcp-Session-Id, X-Owner-Approval-Token)
+# are forwarded untouched; the /health endpoint stays reachable for the
+# container healthcheck through the same proxy.
+
+{$MCP_DOMAIN} {
+	reverse_proxy amazon-mcp:3000 {
+		# Preserve client IP for logs / rate limiting.
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	# Security headers on every response.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Generous timeouts: MCP tool calls (reports, feeds) can run long.
+	timeouts {
+		read_body 60s
+		read_header 30s
+		write 300s
+		idle 300s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
