@@ -29,6 +29,15 @@ describe('remote production configuration',()=>{
     }))).toThrow(/Invalid remote production configuration/);
   });
 
+  it('allows legacy boolean approval mode with the explicit test-only flag',()=>{
+    expect(validateRemoteEnvironment(env({
+      APPROVAL_MODE:'legacy-boolean',
+      ALLOW_LEGACY_APPROVAL:'true'
+    }))).toMatchObject({
+      approvalMode:'legacy-boolean'
+    });
+  });
+
   it('rejects a weak owner admin token',()=>{
     expect(()=>validateRemoteEnvironment(env({
       OWNER_ADMIN_TOKEN:'short'

@@ -14,7 +14,7 @@ const remoteSchema=z.object({
   POSTGRES_POOL_MAX:z.string().regex(/^\d+$/).optional(),
   POSTGRES_SSL:z.enum(['true','false']).optional(),
   POSTGRES_SSL_REJECT_UNAUTHORIZED:z.enum(['true','false']).optional(),
-  APPROVAL_MODE:z.enum(['runtime']).default('runtime'),
+  APPROVAL_MODE:z.enum(['runtime','legacy-boolean']).default('runtime'),
   OWNER_APPROVAL_SECRET:z.string().min(1),
   OWNER_ADMIN_TOKEN:z.string().min(32),
   MCP_HTTP_HOST:z.string().optional(),
@@ -26,7 +26,7 @@ const remoteSchema=z.object({
 
 export interface RemoteConfigSummary {
   serverUrl:string;
-  approvalMode:'runtime';
+  approvalMode:'runtime'|'legacy-boolean';
   adsConfigured:boolean;
   notificationWebhookConfigured:boolean;
   notificationSqsConfigured:boolean;
@@ -53,6 +53,13 @@ export function validateRemoteEnvironment(
       .map(issue=>issue.path.join('.')+': '+issue.message)
       .join('; ');
     throw new Error('Invalid remote production configuration: '+issues);
+  }
+
+  if(result.data.APPROVAL_MODE==='legacy-boolean'&&env.ALLOW_LEGACY_APPROVAL!=='true'){
+    throw new Error(
+      'Invalid remote production configuration: APPROVAL_MODE: legacy-boolean '+
+      'requires ALLOW_LEGACY_APPROVAL=true (test environments only)'
+    );
   }
 
   if(result.data.STATE_BACKEND==='distributed'){
@@ -109,7 +116,7 @@ export function validateRemoteEnvironment(
 
   return {
     serverUrl:result.data.MCP_SERVER_URL,
-    approvalMode:'runtime',
+    approvalMode:result.data.APPROVAL_MODE,
     adsConfigured:Boolean(
       result.data.ADS_LWA_CLIENT_ID && result.data.ADS_LWA_CLIENT_SECRET
     ),
