@@ -5,6 +5,7 @@ import type { IdempotencyStore, MutationIdempotencyRecord } from '../core/idempo
 import type { AccessTokenProvider } from '../auth/lwa.js';
 import type { AdsProfile, AdsRegion } from './context.js';
 import { recordApiResult } from '../observability/metrics.js';
+import { fetchWithTimeout } from '../core/fetch-timeout.js';
 
 export interface AdsOperation {
   id: string;
@@ -160,7 +161,7 @@ export class AdsClient {
       }
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await fetchWithTimeout(url, {
           method: operation.method,
           headers: {
             authorization: `Bearer ${token}`,

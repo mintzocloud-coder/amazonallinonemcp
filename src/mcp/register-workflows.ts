@@ -380,7 +380,7 @@ export function registerWorkflowTools(
         await Promise.all([
           section(() =>
             ads.sponsoredProducts.listCampaigns(input.profileId, {
-              pageSize: LIST_LIMIT
+              maxResults: LIST_LIMIT
             })
           ),
           section(() => ads.spNegatives.listNegativeKeywords(input.profileId)),

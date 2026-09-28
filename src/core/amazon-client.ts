@@ -8,6 +8,7 @@ import type {
 import type { OperationDescriptor } from './types.js';
 import type { AccessTokenProvider } from '../auth/lwa.js';
 import { recordApiResult } from '../observability/metrics.js';
+import { fetchWithTimeout } from './fetch-timeout.js';
 
 export class AmazonHttpError extends Error {
   constructor(
@@ -150,7 +151,7 @@ export class AmazonClient {
       let response: Response;
 
       try {
-        response = await fetch(url, {
+        response = await fetchWithTimeout(url, {
           method: operation.method,
           headers: {
             'content-type': 'application/json',

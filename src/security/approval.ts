@@ -40,13 +40,31 @@ export interface ApprovalReplayStore {
 }
 
 export class FileApprovalReplayStore implements ApprovalReplayStore {
-  private loaded = false;
   private state: ReplaySnapshot = { used: {} };
   private writeChain: Promise<void> = Promise.resolve();
+  // Shared in-flight load (audit C-3, 2026-09-28): concurrent consume() calls
+  // share a single file read. Previously `loaded=true` was set BEFORE the
+  // awaited readFile, so a second caller proceeded with empty in-memory state
+  // and had its entry wiped when the first read completed.
+  private loadPromise?: Promise<void>;
+  // In-process mutex for consume(): serializes check-then-set so two
+  // concurrent consumes of the same token cannot both succeed (replay).
+  // Multi-instance deployments should use RedisApprovalReplayStore (SET NX).
+  private consumeChain: Promise<void> = Promise.resolve();
 
   constructor(private readonly filePath: string) {}
 
   async consume(jti: string, exp: number): Promise<void> {
+    const run = this.consumeChain.then(() => this.consumeInner(jti, exp));
+    // Keep the chain usable for later callers even if this call rejects.
+    this.consumeChain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  private async consumeInner(jti: string, exp: number): Promise<void> {
     await this.load();
     this.prune();
     if (this.state.used[jti]) throw new Error('Approval token already used');
@@ -54,9 +72,18 @@ export class FileApprovalReplayStore implements ApprovalReplayStore {
     await this.flush();
   }
 
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    this.loaded = true;
+  private load(): Promise<void> {
+    if (!this.loadPromise) {
+      this.loadPromise = this.readState().catch((error) => {
+        // Don't poison the store: a failed read is retried by the next call.
+        this.loadPromise = undefined;
+        throw error;
+      });
+    }
+    return this.loadPromise;
+  }
+
+  private async readState(): Promise<void> {
     try {
       const raw = await readFile(this.filePath, 'utf8');
       this.state = JSON.parse(raw) as ReplaySnapshot;

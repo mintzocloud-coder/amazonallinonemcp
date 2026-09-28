@@ -18,13 +18,16 @@ function writeOp(
 }
 
 export const OPS= {
-  campaigns:writeOp('updateCampaign.v2','PUT','/v2/sp/campaigns'),
-  adGroups:writeOp('updateAdGroup.v2','PUT','/v2/sp/adGroups'),
-  keywords:writeOp('updateKeyword.v2','PUT','/v2/sp/keywords'),
-  createKeyword:writeOp('createKeyword.v2','POST','/v2/sp/keywords'),
-  // SP v3 unversioned paths. ads_sp_update_campaign maps to the legacy v2
-  // PUT above; the v3 create/delete/archive endpoints below are the v3
-  // surface verified against the official contract.
+  // SP v3 update/create endpoints (migrated 2026-09-28 from deprecated v2).
+  // Official SP v3: updates are PUT /sp/{resource} with an array body;
+  // keyword create is POST /sp/keywords with a {keywords:[...]} wrapper.
+  // Verified against the official Amazon Ads Postman collection and the
+  // unified-sp-migration guide (amzn/ads-advanced-tools-docs).
+  campaigns:writeOp('updateCampaign.v3','PUT','/sp/campaigns'),
+  adGroups:writeOp('updateAdGroup.v3','PUT','/sp/adGroups'),
+  keywords:writeOp('updateKeyword.v3','PUT','/sp/keywords'),
+  createKeyword:writeOp('createKeyword.v3','POST','/sp/keywords'),
+  // SP v3 create/delete/archive endpoints (verified against the official contract).
   createCampaignsV3:writeOp('createCampaign.v3','POST','/sp/campaigns'),
   deleteCampaignsV3:writeOp('deleteCampaign.v3','POST','/sp/campaigns/delete'),
   createAdGroupsV3:writeOp('createAdGroup.v3','POST','/sp/adGroups'),
@@ -36,6 +39,23 @@ export const OPS= {
 
 function first<T>(value:T|T[]):T {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Check an SP v3 bulk-write response for per-item errors.
+ * Official v3 shape: {<resource>:{success:[...],error:[...]}}.
+ * Throws if any item errors are present.
+ */
+function assertV3NoItemErrors(response:unknown, wrapper:string, opName:string):void {
+  const bucket=(response as Record<string,unknown>|null|undefined)?.[wrapper] as
+    | { error?: Array<Record<string,unknown>> }
+    | undefined;
+  const errors=bucket?.error;
+  if(Array.isArray(errors)&&errors.length>0){
+    throw new Error(
+      `${opName}: SP v3 returned ${errors.length} item error(s): ${JSON.stringify(errors)}`
+    );
+  }
 }
 
 function assertFields(
@@ -71,24 +91,34 @@ export class SponsoredProductsWriteService {
     }
   ) {
     assertExecutionAllowed({risk:'high-risk-write',approved:input.approved});
+    // Official SP v3 PUT /sp/campaigns: budget is an object
+    // {budgetType:'DAILY', budget} — the v2 flat dailyBudget does not exist in v3.
     const body={
       campaignId:input.campaignId,
       ...(input.name!==undefined?{name:input.name}:{}),
       ...(input.state!==undefined?{state:input.state}:{}),
-      ...(input.dailyBudget!==undefined?{dailyBudget:input.dailyBudget}:{})
+      ...(input.dailyBudget!==undefined?{budget:{budgetType:'DAILY',budget:input.dailyBudget}}:{})
     };
-    const result=first(await this.client.request<Record<string,unknown>|Record<string,unknown>[]>(
+    const response=await this.client.request<Record<string,unknown>>(
       OPS.campaigns,
       profileId,
       {body:[body]}
-    ));
+    );
+    assertV3NoItemErrors(response,'campaigns','updateCampaign');
     const readBack=await this.read.getCampaign(profileId,input.campaignId) as Record<string,unknown>;
     assertFields(readBack,{
       name:input.name,
-      state:input.state,
-      dailyBudget:input.dailyBudget
+      state:input.state
     },'Sponsored Products campaign');
-    return {result,verified:true,readBack};
+    if(input.dailyBudget!==undefined){
+      const budget=readBack.budget as {budget?:number}|undefined;
+      if(budget?.budget!==input.dailyBudget){
+        throw new Error(
+          `Sponsored Products campaign verification failed for budget: expected ${input.dailyBudget}, got ${JSON.stringify(budget)}`
+        );
+      }
+    }
+    return {result:response,verified:true,readBack};
   }
 
   async updateAdGroup(
@@ -108,18 +138,19 @@ export class SponsoredProductsWriteService {
       ...(input.state!==undefined?{state:input.state}:{}),
       ...(input.defaultBid!==undefined?{defaultBid:input.defaultBid}:{})
     };
-    const result=first(await this.client.request<Record<string,unknown>|Record<string,unknown>[]>(
+    const response=await this.client.request<Record<string,unknown>>(
       OPS.adGroups,
       profileId,
       {body:[body]}
-    ));
+    );
+    assertV3NoItemErrors(response,'adGroups','updateAdGroup');
     const readBack=await this.read.getAdGroup(profileId,input.adGroupId) as Record<string,unknown>;
     assertFields(readBack,{
       name:input.name,
       state:input.state,
       defaultBid:input.defaultBid
     },'Sponsored Products ad group');
-    return {result,verified:true,readBack};
+    return {result:response,verified:true,readBack};
   }
 
   async updateKeyword(
@@ -137,17 +168,18 @@ export class SponsoredProductsWriteService {
       ...(input.state!==undefined?{state:input.state}:{}),
       ...(input.bid!==undefined?{bid:input.bid}:{})
     };
-    const result=first(await this.client.request<Record<string,unknown>|Record<string,unknown>[]>(
+    const response=await this.client.request<Record<string,unknown>>(
       OPS.keywords,
       profileId,
       {body:[body]}
-    ));
+    );
+    assertV3NoItemErrors(response,'keywords','updateKeyword');
     const readBack=await this.read.getKeyword(profileId,input.keywordId) as Record<string,unknown>;
     assertFields(readBack,{
       state:input.state,
       bid:input.bid
     },'Sponsored Products keyword');
-    return {result,verified:true,readBack};
+    return {result:response,verified:true,readBack};
   }
 
   async createKeyword(
@@ -163,6 +195,7 @@ export class SponsoredProductsWriteService {
     }
   ) {
     assertExecutionAllowed({risk:'high-risk-write',approved:input.approved});
+    // Official SP v3 POST /sp/keywords: body is wrapped as {keywords:[...]}.
     const body={
       campaignId:input.campaignId,
       adGroupId:input.adGroupId,
@@ -171,12 +204,14 @@ export class SponsoredProductsWriteService {
       state:input.state??'ENABLED',
       ...(input.bid!==undefined?{bid:input.bid}:{})
     };
-    const result=first(await this.client.request<Record<string,unknown>|Record<string,unknown>[]>(
+    const response=await this.client.request<Record<string,unknown>>(
       OPS.createKeyword,
       profileId,
-      {body:[body]}
-    ));
-    const keywordId=result.keywordId;
+      {body:{keywords:[body]}}
+    );
+    assertV3NoItemErrors(response,'keywords','createKeyword');
+    const bucket=(response.keywords as {success?:Array<Record<string,unknown>>}|undefined);
+    const keywordId=bucket?.success?.[0]?.keywordId;
     if(typeof keywordId!=='string'&&typeof keywordId!=='number'){
       throw new Error('Sponsored Products keyword creation returned no keywordId');
     }
@@ -189,7 +224,7 @@ export class SponsoredProductsWriteService {
       state:input.state??'ENABLED',
       bid:input.bid
     },'Sponsored Products keyword');
-    return {result,verified:true,readBack};
+    return {result:response,verified:true,readBack};
   }
 
   // ---- SP v3 writes (unversioned /sp/ paths) ----

@@ -1,4 +1,5 @@
 import type { AccessTokenProvider } from '../auth/lwa.js';
+import { fetchWithTimeout, LWA_REQUEST_TIMEOUT_MS } from '../core/fetch-timeout.js';
 
 export interface AdsLwaCredentials {
   clientId: string;
@@ -20,7 +21,7 @@ export class AdsTokenManager implements AccessTokenProvider {
       return this.cached.token;
     }
 
-    const response = await fetch('https://api.amazon.com/auth/o2/token', {
+    const response = await fetchWithTimeout('https://api.amazon.com/auth/o2/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -29,7 +30,7 @@ export class AdsTokenManager implements AccessTokenProvider {
         client_id: this.credentials.clientId,
         client_secret: this.credentials.clientSecret
       })
-    });
+    }, LWA_REQUEST_TIMEOUT_MS);
 
     if (!response.ok) {
       throw new Error(`Amazon Ads LWA refresh failed: ${response.status}`);

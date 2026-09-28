@@ -5,8 +5,8 @@ import { withApprovalGrant } from '../src/security/approval.js';
 describe('Sponsored Products write verification',()=>{
   it('requires runtime approval and verifies a campaign update by read-back',async()=>{
     const request=vi.fn()
-      .mockResolvedValueOnce([{campaignId:1,state:'PAUSED',dailyBudget:20}])
-      .mockResolvedValueOnce({campaignId:1,state:'PAUSED',dailyBudget:20});
+      .mockResolvedValueOnce({campaigns:{success:[{campaignId:1}],error:[]}})
+      .mockResolvedValueOnce({campaignId:1,state:'PAUSED',budget:{budgetType:'DAILY',budget:20}});
     const service=new SponsoredProductsWriteService({request} as any);
 
     await expect(service.updateCampaign('PROFILE1',{
@@ -33,13 +33,13 @@ describe('Sponsored Products write verification',()=>{
     }));
 
     expect(result.verified).toBe(true);
-    expect(result.readBack).toMatchObject({state:'PAUSED',dailyBudget:20});
+    expect(result.readBack).toMatchObject({state:'PAUSED',budget:{budgetType:'DAILY',budget:20}});
     expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('fails when read-back does not match the requested bid',async()=>{
     const request=vi.fn()
-      .mockResolvedValueOnce([{keywordId:5,bid:1.5}])
+      .mockResolvedValueOnce({keywords:{success:[{keywordId:5}],error:[]}})
       .mockResolvedValueOnce({keywordId:5,bid:1.25});
     const service=new SponsoredProductsWriteService({request} as any);
     const grant={

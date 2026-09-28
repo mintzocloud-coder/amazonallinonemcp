@@ -9,11 +9,11 @@ export const COVERED_OP_IDS: string[] = [
 
 export function defineContractTests() {
   describe('brand-stores http contract', () => {
-    it('listStores -> GET /v2/stores', async () => {
+    it('listStores -> POST /brand/stores/v1/stores/list', async () => {
       const request = mockRequest();
       const svc = new BrandStoresService({ request } as any);
       await svc.listStores('PROFILE1');
-      assertContract(request, 'ads.stores.list', '/v2/stores');
+      assertContract(request, 'ads.stores.list', '/brand/stores/v1/stores/list');
     });
     it('storeInsights -> POST /stores/{brandEntityId}/insights', async () => {
       const request = mockRequest();

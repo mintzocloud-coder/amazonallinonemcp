@@ -288,7 +288,7 @@ describe('advertising_health_snapshot', () => {
 
     expect(
       adsMocks.sponsoredProducts.listCampaigns
-    ).toHaveBeenCalledWith('123', { pageSize: 20 });
+    ).toHaveBeenCalledWith('123', { maxResults: 20 });
   });
 });
 

@@ -145,13 +145,13 @@ export function registerAdsTools(
   }));
 
   server.registerTool('ads_sp_list_campaigns', {
-    description: 'List Sponsored Products campaigns — keyword- and product-targeted ads on Amazon product and search pages — for one Ads profile. Use this to FIND campaigns by filters; use ads_sp_get_campaign only when you already have the campaignId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter; page with pageSize and startIndex. Read-only.',
+    description: 'List Sponsored Products campaigns — keyword- and product-targeted ads on Amazon product and search pages — for one Ads profile. Use this to FIND campaigns by filters; use ads_sp_get_campaign only when you already have the campaignId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter (array), campaignIdFilter (array); page with maxResults and nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
-      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      stateFilter: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).optional(),
       campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
-      pageSize: z.number().int().min(1).max(1000).optional(),
-      startIndex: z.number().int().min(0).optional()
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list campaigns' }
   }, input => guardToolHandler(async () => {
@@ -172,14 +172,14 @@ export function registerAdsTools(
   }));
 
   server.registerTool('ads_sp_list_ad_groups', {
-    description: 'List Sponsored Products ad groups for one Ads profile. Use this to FIND ad groups by filters; use ads_sp_get_ad_group only when you already have the adGroupId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
+    description: 'List Sponsored Products ad groups for one Ads profile. Use this to FIND ad groups by filters; use ads_sp_get_ad_group only when you already have the adGroupId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter (array), campaignIdFilter (array), adGroupIdFilter (array); page with maxResults and nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
-      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      stateFilter: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).optional(),
       campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
-      pageSize: z.number().int().min(1).max(1000).optional(),
-      startIndex: z.number().int().min(0).optional()
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list ad groups' }
   }, input => guardToolHandler(async () => {
@@ -200,16 +200,16 @@ export function registerAdsTools(
   }));
 
   server.registerTool('ads_sp_list_keywords', {
-    description: 'List Sponsored Products keyword targets for one Ads profile. Use this to FIND keywords by filters; use ads_sp_get_keyword only when you already have the keywordId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter, keywordIdFilter, matchTypeFilter (EXACT, PHRASE, BROAD); page with pageSize and startIndex. Read-only.',
+    description: 'List Sponsored Products keyword targets for one Ads profile. Use this to FIND keywords by filters; use ads_sp_get_keyword only when you already have the keywordId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter (array), campaignIdFilter (array), adGroupIdFilter (array), keywordIdFilter (array), matchTypeFilter (array of EXACT, PHRASE, BROAD); page with maxResults and nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
-      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      stateFilter: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).optional(),
       campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       keywordIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
-      matchTypeFilter: z.enum(['EXACT','PHRASE','BROAD']).optional(),
-      pageSize: z.number().int().min(1).max(1000).optional(),
-      startIndex: z.number().int().min(0).optional()
+      matchTypeFilter: z.array(z.enum(['EXACT','PHRASE','BROAD'])).optional(),
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list keywords' }
   }, input => guardToolHandler(async () => {
@@ -230,14 +230,14 @@ export function registerAdsTools(
   }));
 
   server.registerTool('ads_sp_list_targets', {
-    description: 'List Sponsored Products product and category targets (ASIN- and category-based targeting) for one Ads profile. Use this to FIND targets by filters; use ads_sp_get_target only when you already have the targetId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
+    description: 'List Sponsored Products product and category targets (ASIN- and category-based targeting) for one Ads profile. Use this to FIND targets by filters; use ads_sp_get_target only when you already have the targetId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter (array), campaignIdFilter (array), adGroupIdFilter (array); page with maxResults and nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
-      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      stateFilter: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).optional(),
       campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
-      pageSize: z.number().int().min(1).max(1000).optional(),
-      startIndex: z.number().int().min(0).optional()
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list targets' }
   }, input => guardToolHandler(async () => {
@@ -258,14 +258,14 @@ export function registerAdsTools(
   }));
 
   server.registerTool('ads_sp_list_product_ads', {
-    description: 'List Sponsored Products product ads (the advertised ASINs) for one Ads profile. Use this to FIND ads by filters; use ads_sp_get_product_ad only when you already have the adId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter, campaignIdFilter, adGroupIdFilter; page with pageSize and startIndex. Read-only.',
+    description: 'List Sponsored Products product ads (the advertised ASINs) for one Ads profile. Use this to FIND ads by filters; use ads_sp_get_product_ad only when you already have the adId. Requires profileId (your Ads account profile — find via ads_list_profiles); filters: stateFilter (array), campaignIdFilter (array), adGroupIdFilter (array); page with maxResults and nextToken. Read-only.',
     inputSchema: z.object({
       profileId: z.string().min(1),
-      stateFilter: z.enum(['ENABLED','PAUSED','ARCHIVED']).optional(),
+      stateFilter: z.array(z.enum(['ENABLED','PAUSED','ARCHIVED'])).optional(),
       campaignIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
       adGroupIdFilter: z.array(z.union([z.string(),z.number()])).optional(),
-      pageSize: z.number().int().min(1).max(1000).optional(),
-      startIndex: z.number().int().min(0).optional()
+      maxResults: z.number().int().min(1).max(100).optional(),
+      nextToken: z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads sp list product ads' }
   }, input => guardToolHandler(async () => {
@@ -2260,15 +2260,18 @@ export function registerAdsTools(
   // ---- Brand Stores ----
   server.registerTool('ads_list_stores',{
     description:
-      'List the advertiser\'s Amazon brand Stores via the v2 Stores API — store names and their brandEntityIds. Use this to FIND a brandEntityId before calling ads_store_insights. Requires profileId (your Ads account profile — find via ads_list_profiles). Read-only.',
+      'List the advertiser\'s Amazon brand Stores via the v1 Stores API — store names, store IDs, and their brandEntityIds (entityId). Use this to FIND a brandEntityId before calling ads_store_insights. Requires profileId (your Ads account profile — find via ads_list_profiles); maxResults and nextToken optional for paging. Read-only.',
     inputSchema:z.object({
-      profileId:z.string().min(1)
+      profileId:z.string().min(1),
+      maxResults:z.number().int().min(1).max(100).optional(),
+      nextToken:z.string().optional()
     }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true, title: 'Ads list stores' }
   },input=>guardToolHandler(async () => {
     const ads=runtime();
     return await new BrandStoresService(ads.client).listStores(
-      input.profileId
+      input.profileId,
+      {maxResults:input.maxResults,nextToken:input.nextToken}
     );
   }));
 
@@ -2440,7 +2443,17 @@ export function registerAdsTools(
     );
   }));
 
-  server.registerTool('ads_sp_associate_optimization_rules',{
+  // DISABLED (2026-09-28): tool 'ads_sp_associate_optimization_rules' calls
+  // POST /sp/campaigns/{campaignId}/optimizationRules, which does NOT exist in the
+  // official Amazon Ads API (verified against advertising.amazon.com/API/docs).
+  // It was likely confused with POST /sp/campaigns/{campaignId}/budgetRules.
+  // Code is kept (not deleted) so it can be re-enabled if Amazon adds the endpoint.
+  // Original registration preserved below inside a block comment.
+  // NOTE: the method name is intentionally written as `registerTool_DISABLED`
+  // (instead of `registerTool`) so the tool-catalog generator regex does not
+  // count this disabled tool. To re-enable, restore the original call.
+  /*
+  server.registerTool_DISABLED('ads_sp_associate_optimization_rules',{
     description:
       'Associate campaign optimization rules with a Sponsored Products campaign. Find rule IDs with ads_sp_optimization_rule_state first. Requires profileId (your Ads account profile — find via ads_list_profiles), campaignId, campaignOptimizationIds, approved true. Mutating: changes live Amazon data. Requires owner approval — confirm with the user before calling.',
     inputSchema:z.object({
@@ -2457,6 +2470,7 @@ export function registerAdsTools(
       input
     );
   }));
+  */
 
 
   // ---- SD creatives ----

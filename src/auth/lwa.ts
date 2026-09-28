@@ -1,3 +1,5 @@
+import { fetchWithTimeout, LWA_REQUEST_TIMEOUT_MS } from '../core/fetch-timeout.js';
+
 export interface AccessTokenProvider {
   getAccessToken(): Promise<string>;
   clear(): void;
@@ -18,11 +20,11 @@ export interface GrantlessLwaCredentials {
 type CachedToken = { token:string; expiresAt:number };
 
 async function requestToken(body:URLSearchParams):Promise<CachedToken> {
-  const response=await fetch('https://api.amazon.com/auth/o2/token',{
+  const response=await fetchWithTimeout('https://api.amazon.com/auth/o2/token',{
     method:'POST',
     headers:{'content-type':'application/x-www-form-urlencoded'},
     body
-  });
+  }, LWA_REQUEST_TIMEOUT_MS);
   if(!response.ok)throw new Error(`LWA token request failed: ${response.status}`);
   const data=await response.json() as {access_token:string;expires_in:number};
   return {token:data.access_token,expiresAt:Date.now()+data.expires_in*1000};

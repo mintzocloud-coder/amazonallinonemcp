@@ -1,10 +1,14 @@
 import type { AdsClient, AdsOperation } from './client.js';
 
 // Brand Stores (Amazon Stores) read APIs.
-// Contract: amzn/ads-advanced-tools-docs Postman collection
-// (Amazon_Ads_API.postman_collection.json), "Sponsored Brands > Stores":
-//   GET  /v2/stores                         list brand stores
-//   POST /stores/{brandEntityId}/insights   store insight metrics
+// Contract: official Amazon Ads API.
+//   POST /brand/stores/v1/stores/list       list brand stores (v1; replaces deprecated GET /v2/stores)
+//   POST /stores/{brandEntityId}/insights   store insight metrics (unchanged; not deprecated)
+// The v1 stores/list endpoint was confirmed via the Amazon Ads API changelog
+// (Fivetran, May 2026: "GET /v2/stores is being replaced by
+// /brand/stores/v1/stores/list"). Request/response follow the standard
+// Amazon Ads list pattern: {maxResults, nextToken} request body and
+// {stores:[...], nextToken} response envelope.
 function op(
   id:string,
   method:AdsOperation['method'],
@@ -21,7 +25,7 @@ function op(
 }
 
 export const OPS= {
-  listStores:op('list','GET','/v2/stores'),
+  listStores:op('list','POST','/brand/stores/v1/stores/list'),
   storeInsights:op(
     'insights',
     'POST',
@@ -29,15 +33,24 @@ export const OPS= {
   )
 } as const;
 
+export interface BrandStoreListResponse {
+  stores:Array<Record<string,unknown>>;
+  nextToken?:string;
+}
+
 export class BrandStoresService {
   constructor(private readonly client:AdsClient) {}
 
-  listStores(profileId:string) {
-    return this.client.request<
-      Array<Record<string,unknown>>
-    >(
+  listStores(profileId:string, opts:{maxResults?:number;nextToken?:string}={}) {
+    return this.client.request<BrandStoreListResponse>(
       OPS.listStores,
-      profileId
+      profileId,
+      {
+        body:{
+          ...(opts.maxResults!==undefined?{maxResults:opts.maxResults}:{}),
+          ...(opts.nextToken!==undefined?{nextToken:opts.nextToken}:{})
+        }
+      }
     );
   }
 

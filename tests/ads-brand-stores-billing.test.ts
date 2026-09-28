@@ -3,14 +3,14 @@ import { BrandStoresService } from '../src/ads/brand-stores.js';
 import { BillingService } from '../src/ads/billing.js';
 
 describe('Brand Stores',()=>{
-  it('lists stores via GET /v2/stores',async()=>{
-    const request=vi.fn().mockResolvedValue([{brandEntityId:'BE1'}]);
+  it('lists stores via POST /brand/stores/v1/stores/list',async()=>{
+    const request=vi.fn().mockResolvedValue({stores:[{brandEntityId:'BE1'}]});
     const service=new BrandStoresService({request} as any);
     await service.listStores('PROFILE1');
     expect(request.mock.calls[0][0]).toMatchObject({
       id:'ads.stores.list',
-      method:'GET',
-      path:'/v2/stores',
+      method:'POST',
+      path:'/brand/stores/v1/stores/list',
       risk:'read'
     });
   });

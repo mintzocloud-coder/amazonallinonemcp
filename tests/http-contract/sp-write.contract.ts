@@ -3,10 +3,10 @@ import { SponsoredProductsWriteService } from '../../src/ads/sp-write.js';
 import { MID, PROFILE, assertContract, approved, mockRequest } from './harness.js';
 
 export const COVERED_OP_IDS: string[] = [
-  'ads.sp.updateCampaign.v2',
-  'ads.sp.updateAdGroup.v2',
-  'ads.sp.updateKeyword.v2',
-  'ads.sp.createKeyword.v2',
+  'ads.sp.updateCampaign.v3',
+  'ads.sp.updateAdGroup.v3',
+  'ads.sp.updateKeyword.v3',
+  'ads.sp.createKeyword.v3',
   'ads.sp.createCampaign.v3', // covered by tests/ads-sp-v3-writes.test.ts
   'ads.sp.deleteCampaign.v3',
   'ads.sp.createAdGroup.v3',
@@ -18,29 +18,29 @@ export const COVERED_OP_IDS: string[] = [
 
 export function defineContractTests() {
   describe('sp-write http contract', () => {
-    it('updateCampaign -> PUT /v2/sp/campaigns', async () => {
+    it('updateCampaign -> PUT /sp/campaigns', async () => {
       const request = mockRequest();
       const svc = new SponsoredProductsWriteService({ request } as any);
       await approved('updateCampaign', () => svc.updateCampaign('PROFILE1', {campaignId:{} as any}));
-      assertContract(request, 'ads.sp.updateCampaign.v2', '/v2/sp/campaigns');
+      assertContract(request, 'ads.sp.updateCampaign.v3', '/sp/campaigns');
     });
-    it('updateAdGroup -> PUT /v2/sp/adGroups', async () => {
+    it('updateAdGroup -> PUT /sp/adGroups', async () => {
       const request = mockRequest();
       const svc = new SponsoredProductsWriteService({ request } as any);
       await approved('updateAdGroup', () => svc.updateAdGroup('PROFILE1', {adGroupId:{} as any}));
-      assertContract(request, 'ads.sp.updateAdGroup.v2', '/v2/sp/adGroups');
+      assertContract(request, 'ads.sp.updateAdGroup.v3', '/sp/adGroups');
     });
-    it('updateKeyword -> PUT /v2/sp/keywords', async () => {
+    it('updateKeyword -> PUT /sp/keywords', async () => {
       const request = mockRequest();
       const svc = new SponsoredProductsWriteService({ request } as any);
       await approved('updateKeyword', () => svc.updateKeyword('PROFILE1', {keywordId:{} as any}));
-      assertContract(request, 'ads.sp.updateKeyword.v2', '/v2/sp/keywords');
+      assertContract(request, 'ads.sp.updateKeyword.v3', '/sp/keywords');
     });
-    it('createKeyword -> POST /v2/sp/keywords', async () => {
-      const request = mockRequest({keywordId:'K1'}, {campaignId:'C1',adGroupId:'AG1',keywordText:'x',matchType:'EXACT',state:'ENABLED'});
+    it('createKeyword -> POST /sp/keywords', async () => {
+      const request = mockRequest({keywords:{success:[{keywordId:'K1'}],error:[]}}, {campaignId:'C1',adGroupId:'AG1',keywordText:'x',matchType:'EXACT',state:'ENABLED'});
       const svc = new SponsoredProductsWriteService({ request } as any);
       await approved('createKeyword', () => svc.createKeyword('PROFILE1', {campaignId:'C1',adGroupId:'AG1',keywordText:'x',matchType:'EXACT'}));
-      assertContract(request, 'ads.sp.createKeyword.v2', '/v2/sp/keywords');
+      assertContract(request, 'ads.sp.createKeyword.v3', '/sp/keywords');
     });
     it('deleteCampaignV3 -> POST /sp/campaigns/delete', async () => {
       const request = mockRequest();

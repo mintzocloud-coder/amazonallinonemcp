@@ -63,7 +63,7 @@ describe.skipIf(!enabled)('Amazon Ads integration smoke',()=>{
     const {profileId,runtime:ads}=runtime();
     const campaigns=await ads.sponsoredProducts.listCampaigns(
       profileId,
-      {pageSize:10,startIndex:0}
+      {maxResults:10}
     );
 
     expect(campaigns).toBeTruthy();

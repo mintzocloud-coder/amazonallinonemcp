@@ -30,6 +30,13 @@ interface FileRecord {
 }
 
 export class FileIdempotencyStore implements IdempotencyStore {
+  // In-process mutex (audit H-2, 2026-09-28): reserve() was check-then-set
+  // with awaits between get() and set(), so two concurrent reserves of the
+  // same key could both succeed -> duplicate mutation (e.g. double bid
+  // update). Serializing reserve() makes check-then-set atomic in-process.
+  // Multi-instance deployments should use RedisIdempotencyStore (SET NX).
+  private reserveChain: Promise<void> = Promise.resolve();
+
   constructor(private readonly filePath: string) {}
 
   async get(key: string): Promise<unknown | undefined> {
@@ -54,6 +61,16 @@ export class FileIdempotencyStore implements IdempotencyStore {
   }
 
   async reserve(key:string,value:unknown):Promise<boolean> {
+    const run = this.reserveChain.then(() => this.reserveInner(key, value));
+    // Keep the chain usable for later callers even if this call rejects.
+    this.reserveChain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  private async reserveInner(key:string,value:unknown):Promise<boolean> {
     const current=await this.get(key) as {expiresAt?:number}|undefined;
     if(current && (current.expiresAt??Infinity)>Date.now())return false;
     await this.set(key,value);
