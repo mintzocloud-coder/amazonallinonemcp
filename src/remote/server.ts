@@ -26,6 +26,7 @@ import { AesGcmEnvelope } from '../security/encrypted-store.js';
 import { validateRemoteEnvironment } from '../config/production.js';
 import { metrics } from '../observability/metrics.js';
 import { FileEventStore } from '../events/store.js';
+import { ClientPlanStore, FREE_TIER_DAILY_CALL_LIMIT, type ClientPlan } from './client-plans.js';
 import { NotificationSqsWorker, parseSqsSources } from '../events/sqs-worker.js';
 import { NotificationProcessor } from '../events/processor.js';
 import { NotificationProcessorRunner } from '../events/runner.js';
@@ -116,6 +117,18 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     env.OAUTH_STORE_PATH || '.data/oauth-store.enc',
     key!
   );
+  // ZonPilot freemium plans, keyed by OAuth client_id. Clients registered
+  // before plans existed are grandfathered as 'paid' (see ClientPlanStore);
+  // every NEW registration is stamped 'free' via the wrapper below.
+  const plans=await ClientPlanStore.open(
+    env.CLIENT_PLAN_STORE_PATH || '.data/client-plans.json'
+  );
+  const baseRegisterClient=store.registerClient.bind(store);
+  store.registerClient=async(client)=>{
+    const registered=await baseRegisterClient(client);
+    await plans.noteRegistration(registered.client_id);
+    return registered;
+  };
   // Seller connections are keyed by session family id. File-backed in both
   // modes (see docs/ARCHITECTURE.md); the envelope keeps refresh tokens
   // encrypted at rest.
@@ -367,6 +380,30 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         const record=await store.getAccess(authInfo.token);
         if(!record?.amazon.sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
         const meta=toolCallMetadata(req.body);
+        // ZonPilot plans: free and paid have the SAME features (all tools).
+        // The only difference is the daily call budget on free. Runs before
+        // the approval check. Non-tool requests (initialize, tools/list,
+        // pings) are not gated.
+        if(meta.toolName){
+          const plan=await plans.getPlan(record.clientId);
+          if(plan==='free'){
+            const budget=await plans.countCall(record.clientId,FREE_TIER_DAILY_CALL_LIMIT);
+            if(!budget.allowed){
+              res.status(200).json({
+                jsonrpc:'2.0',
+                error:{
+                  code:-32000,
+                  message:`ZonPilot free plan reached its daily limit `+
+                    `(${budget.limit} tool calls/day, all tools included). `+
+                    `Paid plans (₹999/mo India) have no daily limit. `+
+                    `Reply to the seller: upgrade to ZonPilot paid or try again tomorrow.`
+                },
+                id:(req.body as {id?:unknown} | null)?.id ?? null
+              });
+              return;
+            }
+          }
+        }
         // Per-request seller selection, before the approval check: an
         // optional sellerId tool argument selects one of the login's
         // connected accounts (hard-validated against the connection list);
@@ -424,6 +461,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   app.get('/health',(_req,res)=>res.json({
     status:'ok',
+    product:'ZonPilot',
     server:'amazonallinonemcp',
     version:'0.2.0',
     transport:'streamable-http',
@@ -455,6 +493,113 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         '\n'+
         metrics.renderPrometheus()
       );
+  });
+
+  // ZonPilot SaaS admin: list client plans / set a client's plan.
+  // Same admin-token guard as /metrics. Used to upgrade a client to 'paid'
+  // manually until billing webhooks exist. Never exposes secrets.
+  const requireAdmin=(req:Request,res:Response):boolean=>{
+    const adminToken=env.OWNER_ADMIN_TOKEN;
+    if(!adminToken||!bearerMatches(req,adminToken)){
+      res.status(401).json({error:'unauthorized'});
+      return false;
+    }
+    return true;
+  };
+
+  app.get('/admin/clients',(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    res.status(200).json({clients:plans.listClients()});
+  });
+
+  app.post('/admin/clients/:clientId/plan',async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    const plan=req.body?.plan as ClientPlan|undefined;
+    if(plan!=='free'&&plan!=='paid'){
+      res.status(400).json({error:"body.plan must be 'free' or 'paid'"});
+      return;
+    }
+    const clientId=req.params.clientId;
+    const client=await store.getClient(clientId);
+    if(!client){
+      res.status(404).json({error:'oauth_client_not_found'});
+      return;
+    }
+    await plans.setPlan(clientId,plan);
+    res.status(200).json({clientId,plan});
+  });
+
+  // ZonPilot SaaS admin: scoped service tokens for machine clients
+  // (e.g. OpenMausBot bots). Same admin-token guard as /admin/clients.
+  // A service token authenticates EXACTLY like an OAuth access token on /mcp
+  // (same plan budget, same per-tool approval gates) but needs no interactive
+  // Seller Central sign-in, so a headless bot can use it. The raw token is
+  // returned ONCE at issuance and never again. Approval-gated (mutating)
+  // tools still require a single-use grant via /admin/approvals — a service
+  // token alone can never perform them.
+  app.post('/admin/service-tokens',async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    const body=(req.body??{}) as Record<string,unknown>;
+    const name=typeof body.name==='string'?body.name.trim():'';
+    const sellerId=typeof body.sellerId==='string'?body.sellerId.trim():'';
+    const ttlDays=typeof body.ttlDays==='number'?body.ttlDays:undefined;
+    if(!name||name.length>64){
+      res.status(400).json({error:'body.name is required (max 64 chars)'});
+      return;
+    }
+    if(!sellerId){
+      res.status(400).json({error:'body.sellerId is required'});
+      return;
+    }
+    if(ttlDays!==undefined&&(!Number.isFinite(ttlDays)||ttlDays<1||ttlDays>3650)){
+      res.status(400).json({error:'body.ttlDays must be between 1 and 3650'});
+      return;
+    }
+    const family=await store.findFamilyIdForSeller(sellerId);
+    if(!family){
+      res.status(404).json({
+        error:'seller_not_connected',
+        hint:'This sellerId has no live OAuth session. Complete the Seller Central '+
+          'authorize flow for this seller first, then issue the service token.'
+      });
+      return;
+    }
+    const issued=await store.issueServiceToken({
+      clientId:family.clientId,
+      familyId:family.familyId,
+      sellerId,
+      marketplaceIds:family.marketplaceIds,
+      scopes:['mcp:tools'],
+      name,
+      amazon:family.amazon,
+      ...(ttlDays!==undefined?{ttlMs:Math.floor(ttlDays*24*60*60*1000)}:{})
+    });
+    res.status(201).json({
+      id:issued.id,
+      token:issued.token,
+      name,
+      sellerId,
+      clientId:family.clientId,
+      expiresAt:new Date(issued.expiresAt).toISOString(),
+      warning:'Store this token securely. It is shown ONCE and cannot be retrieved again. '+
+        'Put it in the OpenMausBot MCP server Authorization header as: Bearer <token>'
+    });
+  });
+
+  app.get('/admin/service-tokens',async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    const tokens=await store.listServiceTokens();
+    res.status(200).json({tokens});
+  });
+
+  app.delete('/admin/service-tokens/:id',async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    const revoked=await store.revokeServiceToken(req.params.id);
+    if(!revoked){
+      res.status(404).json({error:'service_token_not_found'});
+      return;
+    }
+    res.status(200).json({id:req.params.id,revoked:true});
   });
 
   app.post('/mcp',auth,sessionHandler(async(req,res)=>{

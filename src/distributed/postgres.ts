@@ -25,7 +25,12 @@ import {
   OAUTH_ACCESS_TTL_MS,
   OAUTH_CODE_TTL_MS,
   OAUTH_PENDING_TTL_MS,
-  OAUTH_REFRESH_TTL_MS
+  OAUTH_REFRESH_TTL_MS,
+  SERVICE_TOKEN_TTL_MS
+} from '../auth/persistent-oauth-store.js';
+import type {
+  ServiceTokenInfo,
+  ServiceTokenIssueInput
 } from '../auth/persistent-oauth-store.js';
 
 const ADS_PENDING_TTL_MS=10*60_000;
@@ -431,6 +436,104 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
       });
     }
     await this.kv.putMany(writes);
+  }
+
+  async issueServiceToken(
+    input:ServiceTokenIssueInput
+  ):Promise<{id:string;token:string;expiresAt:number}>{
+    const id=randomUUID();
+    const token=`zst_${randomBytes(32).toString('base64url')}`;
+    const now=Date.now();
+    const ttlMs=input.ttlMs??SERVICE_TOKEN_TTL_MS;
+    const expiresAt=now+ttlMs;
+    const record:OAuthAccessRecord={
+      clientId:input.clientId,
+      scopes:input.scopes,
+      expiresAt,
+      refreshToken:'',
+      amazon:input.amazon,
+      familyId:input.familyId,
+      kind:'service',
+      serviceId:id,
+      serviceName:input.name,
+      serviceCreatedAt:now
+    };
+    const info:ServiceTokenInfo={
+      id,
+      name:input.name,
+      clientId:input.clientId,
+      sellerId:input.sellerId,
+      familyId:input.familyId,
+      scopes:input.scopes,
+      createdAt:now,
+      expiresAt
+    };
+    const index=(await this.kv.get<string[]>('oauth.service_tokens','index'))??[];
+    await this.kv.putMany([
+      {namespace:'oauth.access',key:token,value:record,ttlMs},
+      {namespace:'oauth.service_tokens',key:id,value:{info,token},ttlMs},
+      {namespace:'oauth.service_tokens',key:'index',value:[...index,id],ttlMs}
+    ]);
+    return {id,token,expiresAt};
+  }
+
+  async listServiceTokens():Promise<ServiceTokenInfo[]>{
+    const index=(await this.kv.get<string[]>('oauth.service_tokens','index'))??[];
+    const out:ServiceTokenInfo[]=[];
+    for(const id of index){
+      const meta=await this.kv.get<{info:ServiceTokenInfo;token:string}>(
+        'oauth.service_tokens',id
+      );
+      if(!meta)continue;
+      const live=await this.getAccess(meta.token);
+      if(!live)continue;
+      out.push(meta.info);
+    }
+    return out;
+  }
+
+  async revokeServiceToken(id:string):Promise<boolean>{
+    const meta=await this.kv.get<{info:ServiceTokenInfo;token:string}>(
+      'oauth.service_tokens',id
+    );
+    if(!meta)return false;
+    const index=(await this.kv.get<string[]>('oauth.service_tokens','index'))??[];
+    await Promise.all([
+      this.kv.delete('oauth.access',meta.token),
+      this.kv.delete('oauth.service_tokens',id),
+      this.kv.put('oauth.service_tokens','index',index.filter(x=>x!==id))
+    ]);
+    return true;
+  }
+
+  async findFamilyIdForSeller(
+    sellerId:string
+  ):Promise<{
+    familyId:string;
+    clientId:string;
+    marketplaceIds:string[];
+    amazon:AmazonOAuthTokens;
+  }|undefined>{
+    // Admin-only, rare: scan the two small token namespaces for the seller.
+    const result=await this.pool.query<{value:string}>(
+      "SELECT value FROM amazon_mcp_kv WHERE namespace IN ('oauth.access','oauth.refresh') "+
+      'AND (expires_at IS NULL OR expires_at>now())'
+    );
+    const now=Date.now();
+    for(const row of result.rows){
+      const record=this.envelope.decrypt<
+        {amazon:AmazonOAuthTokens;familyId:string;clientId:string;expiresAt:number}
+      >(row.value);
+      if(record.expiresAt<=now)continue;
+      if(record.amazon.sellerId!==sellerId)continue;
+      return {
+        familyId:record.familyId,
+        clientId:record.clientId,
+        marketplaceIds:record.amazon.marketplaceIds??[],
+        amazon:record.amazon
+      };
+    }
+    return undefined;
   }
 }
 

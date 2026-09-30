@@ -40,6 +40,15 @@ export interface OAuthAccessRecord {
   refreshToken:string;
   amazon:AmazonOAuthTokens;
   familyId:string;
+  /** 'service' marks a long-lived machine-client token (OpenMausBot bots, etc.).
+   *  Absent/'oauth' = issued through the Seller Central OAuth flow. */
+  kind?:'oauth'|'service';
+  /** Stable admin-facing id for service tokens (used for list/revoke). */
+  serviceId?:string;
+  /** Human label given at issuance, e.g. "bhai-openmausbot". */
+  serviceName?:string;
+  /** Issuance timestamp for service tokens. */
+  serviceCreatedAt?:number;
 }
 export interface OAuthRefreshRecord {
   clientId:string;
@@ -47,6 +56,30 @@ export interface OAuthRefreshRecord {
   expiresAt:number;
   amazon:AmazonOAuthTokens;
   familyId:string;
+}
+/** Metadata for a service token. The raw token is NEVER returned after issuance. */
+export interface ServiceTokenInfo {
+  id:string;
+  name:string;
+  clientId:string;
+  sellerId:string;
+  familyId:string;
+  scopes:string[];
+  createdAt:number;
+  expiresAt:number;
+}
+export interface ServiceTokenIssueInput {
+  clientId:string;
+  familyId:string;
+  sellerId:string;
+  marketplaceIds:string[];
+  scopes:string[];
+  name:string;
+  /** Lifetime in ms. Defaults to SERVICE_TOKEN_TTL_MS (365 days). */
+  ttlMs?:number;
+  /** Snapshot of the seller's Amazon tokens at issuance; used only to seed the
+   *  family connection. Live SP-API calls resolve through the family store. */
+  amazon:AmazonOAuthTokens;
 }
 interface Snapshot {
   clients:Record<string,OAuthClientInformationFull>;
@@ -98,6 +131,29 @@ export interface AmazonOAuthStore extends OAuthRegisteredClientsStore {
     accessToken:string,
     amazon:AmazonOAuthTokens
   ):Promise<void>;
+  /**
+   * Issue a long-lived service token for a machine client (e.g. an
+   * OpenMausBot bot). The token authenticates EXACTLY like an OAuth access
+   * token (same /mcp auth path, same plan budget, same approval gates) but
+   * without the interactive Seller Central sign-in. The raw token is returned
+   * once and never stored in recoverable form outside the encrypted store.
+   */
+  issueServiceToken(
+    input:ServiceTokenIssueInput
+  ):Promise<{id:string;token:string;expiresAt:number}>;
+  /** List service tokens (metadata only, never raw tokens). */
+  listServiceTokens():Promise<ServiceTokenInfo[]>;
+  /** Revoke a service token by its id. Returns true if one was removed. */
+  revokeServiceToken(id:string):Promise<boolean>;
+  /** Find the seller family for a connected sellerId (from OAuth records). */
+  findFamilyIdForSeller(
+    sellerId:string
+  ):Promise<{
+    familyId:string;
+    clientId:string;
+    marketplaceIds:string[];
+    amazon:AmazonOAuthTokens;
+  }|undefined>;
 }
 
 const EMPTY:Snapshot={clients:{},pending:{},codes:{},access:{},refresh:{}};
@@ -105,6 +161,8 @@ export const OAUTH_PENDING_TTL_MS=10*60_000;
 export const OAUTH_CODE_TTL_MS=5*60_000;
 export const OAUTH_ACCESS_TTL_MS=60*60_000;
 export const OAUTH_REFRESH_TTL_MS=30*24*60*60_000;
+/** Default service-token lifetime: 365 days. Revocable at any time. */
+export const SERVICE_TOKEN_TTL_MS=365*24*60*60_000;
 const PENDING_TTL=OAUTH_PENDING_TTL_MS;
 const CODE_TTL=OAUTH_CODE_TTL_MS;
 const ACCESS_TTL=OAUTH_ACCESS_TTL_MS;
@@ -238,6 +296,97 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
     await this.flush();
   }
 
+  async issueServiceToken(
+    input:ServiceTokenIssueInput
+  ):Promise<{id:string;token:string;expiresAt:number}>{
+    const id=randomUUID();
+    const token=`zst_${randomBytes(32).toString('base64url')}`;
+    const now=Date.now();
+    const expiresAt=now+(input.ttlMs??SERVICE_TOKEN_TTL_MS);
+    this.state.access[token]={
+      clientId:input.clientId,
+      scopes:input.scopes,
+      expiresAt,
+      refreshToken:'',
+      amazon:input.amazon,
+      familyId:input.familyId,
+      kind:'service',
+      serviceId:id,
+      serviceName:input.name,
+      serviceCreatedAt:now
+    };
+    await this.flush();
+    return {id,token,expiresAt};
+  }
+
+  async listServiceTokens():Promise<ServiceTokenInfo[]>{
+    const now=Date.now();
+    const out:ServiceTokenInfo[]=[];
+    for(const record of Object.values(this.state.access)){
+      if(record.kind!=='service'||!record.serviceId)continue;
+      if(record.expiresAt<=now)continue;
+      out.push({
+        id:record.serviceId,
+        name:record.serviceName??'',
+        clientId:record.clientId,
+        sellerId:record.amazon.sellerId??'',
+        familyId:record.familyId,
+        scopes:record.scopes,
+        createdAt:record.serviceCreatedAt??record.expiresAt,
+        expiresAt:record.expiresAt
+      });
+    }
+    return out;
+  }
+
+  async revokeServiceToken(id:string):Promise<boolean>{
+    for(const [token,record] of Object.entries(this.state.access)){
+      if(record.kind==='service'&&record.serviceId===id){
+        delete this.state.access[token];
+        await this.flush();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async findFamilyIdForSeller(
+    sellerId:string
+  ):Promise<{
+    familyId:string;
+    clientId:string;
+    marketplaceIds:string[];
+    amazon:AmazonOAuthTokens;
+  }|undefined>{
+    const now=Date.now();
+    const scan:(r:{
+      amazon:AmazonOAuthTokens;
+      familyId:string;
+      clientId:string;
+      expiresAt:number;
+    })=>{familyId:string;clientId:string;marketplaceIds:string[];amazon:AmazonOAuthTokens}|undefined=(
+      r
+    )=>{
+      if(r.expiresAt<=now)return undefined;
+      if(r.amazon.sellerId!==sellerId)return undefined;
+      return {
+        familyId:r.familyId,
+        clientId:r.clientId,
+        marketplaceIds:r.amazon.marketplaceIds??[],
+        amazon:r.amazon
+      };
+    };
+    for(const record of Object.values(this.state.access)){
+      const hit=scan(record);
+      if(hit)return hit;
+    }
+    for(const record of Object.values(this.state.refresh)){
+      const hit=scan(record);
+      if(hit)return hit;
+    }
+    return undefined;
+  }
+
   private prune():void{
     const now=Date.now();
     for(const [k,v] of Object.entries(this.state.pending)) if(now-v.createdAt>PENDING_TTL) delete this.state.pending[k];
@@ -256,12 +405,15 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
     }
   }
   private flush():Promise<void>{
-    this.writeChain=this.writeChain.then(async()=>{
+    const write=async()=>{
       await mkdir(dirname(this.filePath),{recursive:true});
       const temp=`${this.filePath}.tmp`;
       await writeFile(temp,this.envelope.encrypt(this.state),{encoding:'utf8',mode:0o600});
       await rename(temp,this.filePath);
-    });
+    };
+    // A failed write must not poison the chain: recover so the next flush
+    // retries instead of every future flush throwing the stale error forever.
+    this.writeChain=this.writeChain.then(write,write);
     return this.writeChain;
   }
 }

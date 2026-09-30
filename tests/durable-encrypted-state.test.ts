@@ -198,4 +198,32 @@ describe('encrypted durable state',()=>{
       await rm(dir,{recursive:true,force:true});
     }
   });
+
+  it('recovers the oauth write chain after a failed flush instead of poisoning it',async()=>{
+    const dir=await mkdtemp(join(tmpdir(),'amazon-mcp-oauth-flush-'));
+    try{
+      const key=Buffer.alloc(32,9);
+      const oauthPath=join(dir,'oauth.enc');
+      // Block the atomic temp-file write: a directory at the temp path makes
+      // writeFile fail with EISDIR for any user (even root).
+      await mkdir(`${oauthPath}.tmp`,{recursive:true});
+      const oauth=await PersistentOAuthStore.open(oauthPath,key);
+      await expect(oauth.registerClient({
+        client_id:'POISON1',
+        redirect_uris:['https://example.test/callback']
+      } as any)).rejects.toThrow(/EISDIR/);
+      // Unblock: the next flush must retry and succeed, not rethrow the stale
+      // error from a poisoned write chain.
+      await rm(`${oauthPath}.tmp`,{recursive:true});
+      await expect(oauth.registerClient({
+        client_id:'RECOVERED1',
+        redirect_uris:['https://example.test/callback']
+      } as any)).resolves.toMatchObject({client_id:'RECOVERED1'});
+      await expect(oauth.getClient('RECOVERED1')).resolves.toMatchObject({client_id:'RECOVERED1'});
+      // The client from the failed attempt was kept in memory and persisted too.
+      await expect(oauth.getClient('POISON1')).resolves.toMatchObject({client_id:'POISON1'});
+    }finally{
+      await rm(dir,{recursive:true,force:true});
+    }
+  });
 });
