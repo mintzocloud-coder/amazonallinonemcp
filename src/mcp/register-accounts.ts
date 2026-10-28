@@ -4,6 +4,7 @@ import { assertExecutionAllowed } from '../core/policy.js';
 import { guardToolHandler } from './result.js';
 import { getAmazonSession } from '../auth/context.js';
 import { getSellerConnections, publicConnectionView } from '../auth/seller-connections.js';
+import { getAddAccountLinkProvider } from '../auth/add-account-link.js';
 
 export async function listConnectedSellers(): Promise<
   Array<{sellerId:string;label:string;marketplaceIds:string[];isPrimary:boolean}>
@@ -35,7 +36,30 @@ export async function setPrimarySellerAccount(sellerId: string): Promise<
   return updated.map(publicConnectionView);
 }
 
+export async function getAddAccountLink(input: { label?: string }): Promise<{
+  authorizationUrl: string;
+  expiresInMinutes: number;
+  instructions: string;
+}> {
+  const context = getSellerConnections();
+  if (!context) throw new Error('get_add_account_link requires an authenticated remote seller session');
+  const provider = getAddAccountLinkProvider();
+  if (!provider) throw new Error('Add-account linking is not configured on this server');
+  const authorizationUrl = await provider({ familyId: context.familyId, label: input.label });
+  return {
+    authorizationUrl,
+    expiresInMinutes: 10,
+    instructions: 'Open the link in your browser and approve the second seller account in Seller Central. The single-use link expires in 10 minutes. Do not share the link.'
+  };
+}
+
 export function registerAccountTools(server: McpServer): void {
+  server.registerTool('get_add_account_link', {
+    description: 'Get a single-use Seller Central authorization link to connect another North America (NA) seller account to the authenticated login. Takes optional label. The link expires in 10 minutes and requires the seller to approve consent in a browser. Does not change Amazon data by itself.',
+    inputSchema: z.object({ label: z.string().trim().min(1).max(80).optional() }),
+    annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: true, title: 'Get add-account link' }
+  }, input => guardToolHandler(async () => getAddAccountLink(input)));
+
   server.registerTool('list_connected_sellers',{
     description:'List the Amazon seller accounts connected to this login: seller ID, label, marketplaces, and which is primary. Use this to discover available accounts before passing sellerId to other tools or to check which account is the default; use set_primary_seller to change the default. Takes no arguments. Read-only — never exposes tokens.',
     inputSchema:z.object({}),

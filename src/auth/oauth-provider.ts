@@ -154,6 +154,31 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     res.redirect(url.toString());
   }
 
+  /**
+   * Create a Seller Central consent link for another NA seller account.
+   * The family ID must come from the authenticated MCP request context,
+   * never from an untrusted tool argument. The pending OAuth state is
+   * single-use and expires according to OAUTH_PENDING_TTL_MS (10 minutes).
+   */
+  async createAddAccountLink(input: { familyId: string; label?: string }): Promise<string> {
+    const syntheticClient = {
+      client_id: 'mcp-add-account',
+      redirect_uris: [this.config.redirectUri],
+      client_secret: ''
+    } as unknown as OAuthClientInformationFull;
+    const pending = await this.clientsStore.createPending(
+      syntheticClient,
+      { codeChallenge: 'mcp-add-account', redirectUri: this.config.redirectUri, scopes: [] },
+      { action: 'add_account', familyId: input.familyId, label: input.label }
+    );
+    const url = new URL(this.config.consentUrl ?? 'https://sellercentral.amazon.com/apps/authorize/consent');
+    url.searchParams.set('application_id', this.config.applicationId);
+    url.searchParams.set('redirect_uri', this.config.redirectUri);
+    url.searchParams.set('state', pending.id);
+    url.searchParams.set('version', 'beta');
+    return url.toString();
+  }
+
   async handleAmazonCallback(req:Request,res:Response):Promise<void>{
     const state=typeof req.query.state==='string'?req.query.state:undefined;
     const code=
