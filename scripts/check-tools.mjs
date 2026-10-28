@@ -72,10 +72,10 @@ if(duplicates.length){
   process.exit(1);
 }
 
-if(names.length<240){
+if(names.length<391){
   console.error(
     'Unexpected MCP surface regression: only '+names.length+
-    ' tools registered; expected at least 240.'
+    ' tools registered; expected at least 391.'
   );
   process.exit(1);
 }
