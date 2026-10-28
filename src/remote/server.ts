@@ -11,6 +11,7 @@ import { runtimeForCurrentSession, appConfigFromEnv } from '../runtime.js';
 import { withAmazonSession } from '../auth/context.js';
 import { PersistentOAuthStore, type AmazonOAuthTokens } from '../auth/persistent-oauth-store.js';
 import { SellerCentralOAuthProvider } from '../auth/oauth-provider.js';
+import { setAddAccountLinkProvider } from '../auth/add-account-link.js';
 import {
   SellerConnectionStore,
   ensureFamilyConnection,
@@ -206,6 +207,8 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     consentUrl:env.SELLER_CENTRAL_CONSENT_URL,
     enrich:tokens=>enrichAmazonTokens(tokens,env)
   },store,sellerConnections);
+  // The authenticated request's family ID is supplied by AsyncLocalStorage.
+  setAddAccountLinkProvider(input => provider.createAddAccountLink(input));
 
   const issuerUrl=new URL(publicUrl.origin);
   const mcpUrl=publicUrl.pathname && publicUrl.pathname!=='/'
