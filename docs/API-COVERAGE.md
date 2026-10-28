@@ -2,8 +2,8 @@
 
 ## Current MCP surface
 
-The repository currently registers **244 unique MCP tools** across SP-API and
-Amazon Ads. CI fails on duplicate tool names, a surface regression below 240
+The repository currently registers **391 unique MCP tools** across SP-API and
+Amazon Ads. CI fails on duplicate tool names, a surface regression below 391
 tools, accidental reintroduction of legacy Sponsored Brands v2/hs endpoints,
 new unreviewed generic MCP input schemas, or unreviewed Sponsored Display
 mutation methods.
@@ -166,7 +166,7 @@ Amazon-owned mutation contract is verified. See
 - Extend Sponsored Display / display-ads beyond the verified current-contract
   subset only when Amazon-owned update/archive and seller-specific creative
   contracts are available
-- The remaining nine `z.unknown()` MCP schema uses are reviewed dynamic
+- The remaining eight `z.unknown()` MCP schema uses are reviewed dynamic
   contracts (Product Type/JSON Listings Feed, notification filters,
   rate-specific Shipping v2 additional inputs, and Amazon-owned Ads MCP/report
   payloads); CI rejects new unreviewed uses
