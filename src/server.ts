@@ -13,6 +13,7 @@ import { registerAdsTools } from './mcp/register-ads.js';
 import { registerServicesTools } from './mcp/register-services.js';
 import { registerAccountTools } from './mcp/register-accounts.js';
 import { registerMetaTools } from './mcp/register-meta.js';
+import { registerRecommenderTools } from './mcp/register-recommender.js';
 import { registerWorkflowTools } from './mcp/register-workflows.js';
 import { registerPrompts } from './mcp/prompts.js';
 import { adsRuntimeForCurrentSession } from './ads/runtime.js';
@@ -29,6 +30,7 @@ export function createMcpServer(runtime:()=>AmazonRuntime):McpServer {
   registerServicesTools(server,runtime);
   registerAccountTools(server);
   registerMetaTools(server);
+  registerRecommenderTools(server);
   registerWorkflowTools(server,runtime);
   registerPrompts(server);
   registerAdsTools(server,adsRuntimeForCurrentSession);
