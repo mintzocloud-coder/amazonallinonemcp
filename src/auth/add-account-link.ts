@@ -1,5 +1,3 @@
-import type { SellerCentralOAuthProvider } from './oauth-provider.js';
-
 /**
  * Remote-server-only link provider. The caller's familyId comes exclusively
  * from the authenticated MCP request context, never from tool arguments.
