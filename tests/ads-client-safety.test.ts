@@ -166,7 +166,7 @@ describe('AdsClient safety',()=>{
   });
 
   it('keeps distinct Ads account IDs separate in the idempotency digest',async()=>{
-    const fetchMock=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'ok'}),{status:200}));
+    const fetchMock=vi.fn().mockImplementation(async()=>new Response(JSON.stringify({id:'ok'}),{status:200}));
     vi.stubGlobal('fetch',fetchMock);
     const client=new AdsClient(tokenProvider,'client','na',profiles,undefined,undefined,{
       store:new MemoryIdempotencyStore(),sellerId:'SELLER1',windowMs:60_000
