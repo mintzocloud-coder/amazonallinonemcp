@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AmazonClient,
+  AmazonHeaderScopeError,
+  AmazonHttpError,
   AmbiguousMutationError,
   DuplicateMutationError,
   MarketplaceScopeError
@@ -179,6 +181,108 @@ describe('AmazonClient safety', () => {
     ).resolves.toEqual({ ok: true });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+
+  it.each(['X-Amz-Access-Token', 'AUTHORIZATION', 'Host'])(
+    'rejects custom %s header before sending an SP-API request',
+    async (name) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const client = new AmazonClient(tokenProvider);
+      await expect(
+        client.request(readOp, 'ATVPDKIKX0DER', {
+          headers: { [name]: 'attacker-controlled' }
+        })
+      ).rejects.toBeInstanceOf(AmazonHeaderScopeError);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['PUT', 'DELETE'] as const)(
+    'does not retry an ambiguous %s mutation after a 500 response',
+    async (method) => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response('server error', { status: 500 })
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const client = new AmazonClient(tokenProvider);
+      await expect(
+        client.request({ ...writeOp, method }, 'ATVPDKIKX0DER', {
+          body: { value: 1 }, retries: 4
+        })
+      ).rejects.toBeInstanceOf(AmbiguousMutationError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(['PUT', 'DELETE'] as const)(
+    'does not retry a %s mutation after a network failure',
+    async (method) => {
+      const fetchMock = vi.fn().mockRejectedValue(new Error('connection reset'));
+      vi.stubGlobal('fetch', fetchMock);
+      const client = new AmazonClient(tokenProvider);
+      await expect(
+        client.request({ ...writeOp, method }, 'ATVPDKIKX0DER', {
+          body: { value: 1 }, retries: 4
+        })
+      ).rejects.toBeInstanceOf(AmbiguousMutationError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('does not replay a throttled write automatically', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('throttled', { status: 429 })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new AmazonClient(tokenProvider);
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', {
+        body: { value: 1 }, retries: 4
+      })
+    ).rejects.toBeInstanceOf(AmazonHttpError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a terminal 401 and releases the idempotency reservation', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new AmazonClient(
+      tokenProvider, undefined, undefined, undefined,
+      { store: new MemoryIdempotencyStore(), sellerId: 'SELLER1', windowMs: 60_000 }
+    );
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', {
+        body: { value: 1 }, retries: 0
+      })
+    ).rejects.toBeInstanceOf(AmazonHttpError);
+    await expect(
+      client.request(writeOp, 'ATVPDKIKX0DER', {
+        body: { value: 1 }, retries: 0
+      })
+    ).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('distinguishes otherwise identical mutations with different custom headers', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('{"ok":true}', { status: 200 })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new AmazonClient(
+      tokenProvider, undefined, undefined, undefined,
+      { store: new MemoryIdempotencyStore(), sellerId: 'SELLER1', windowMs: 60_000 }
+    );
+    await client.request(writeOp, 'ATVPDKIKX0DER', {
+      body: { value: 1 }, headers: { 'x-amz-access-token-extra': 'A' }
+    });
+    await client.request(writeOp, 'ATVPDKIKX0DER', {
+      body: { value: 1 }, headers: { 'x-amz-access-token-extra': 'B' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
 });
