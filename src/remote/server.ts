@@ -19,6 +19,7 @@ import {
   withSellerConnections
 } from '../auth/seller-connections.js';
 import { endpointForRegion, regionForMarketplace } from '../core/marketplaces.js';
+import { fetchWithTimeout, SP_API_REQUEST_TIMEOUT_MS } from '../core/fetch-timeout.js';
 import type { AmazonRegion } from '../core/types.js';
 import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../security/approval.js';
 import { AdsSessionStore } from '../ads/store.js';
@@ -85,12 +86,12 @@ async function enrichAmazonTokens(
   if(!tokens.sellerId)throw new Error('Seller Central did not provide selling_partner_id');
   const bootstrap=env.SP_API_BOOTSTRAP_MARKETPLACE_ID || env.DEFAULT_MARKETPLACE_ID || 'ATVPDKIKX0DER';
   const url=new URL('/sellers/v1/marketplaceParticipations',endpointForRegion(region??regionForMarketplace(bootstrap)));
-  const response=await fetch(url,{
+  const response=await fetchWithTimeout(url,{
     headers:{
       'x-amz-access-token':tokens.accessToken,
       'user-agent':'amazonallinonemcp/0.2.0 (Language=TypeScript)'
     }
-  });
+  },SP_API_REQUEST_TIMEOUT_MS);
   if(!response.ok)throw new Error(`Unable to resolve marketplace participations: ${response.status}`);
   const data=await response.json() as {
     payload?:Array<{marketplace?:{id?:string};participation?:{isParticipating?:boolean}}>
