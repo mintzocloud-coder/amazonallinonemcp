@@ -172,7 +172,10 @@ export class ApprovalAuthority {
     if (payload.sellerId !== expected.sellerId) throw new Error('Approval seller scope mismatch');
 
     const expectedScope = expected.scopeId ?? expected.marketplaceId;
-    if (payload.scopeId && payload.scopeId !== expectedScope) {
+    // A missing scope must never act as a wildcard for a scoped mutation.
+    // Reject old scope-less grants even if they were signed before the admin
+    // endpoint began requiring scopeId for all newly issued approvals.
+    if (!payload.scopeId || !expectedScope || payload.scopeId !== expectedScope) {
       throw new Error('Approval resource scope mismatch');
     }
 
