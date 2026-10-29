@@ -43,6 +43,29 @@ function validateEncryptionKey(raw:string):void {
   );
 }
 
+/**
+ * Cloud Run injects PORT and requires a non-loopback listener. The platform's
+ * PORT takes precedence over an inherited MCP_HTTP_PORT setting.
+ * Local and single-host deployments retain their existing defaults.
+ */
+export function remoteListenAddress(
+  env: NodeJS.ProcessEnv
+): { host: string; port: number } {
+  const cloudRun = Boolean(env.K_SERVICE);
+  const host = env.MCP_HTTP_HOST || (cloudRun ? '0.0.0.0' : '127.0.0.1');
+  const portRaw = cloudRun
+    ? (env.PORT || env.MCP_HTTP_PORT || '8080')
+    : (env.MCP_HTTP_PORT || env.PORT || '3000');
+  const port = Number(portRaw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('Invalid MCP HTTP listen port');
+  }
+  if (cloudRun && ['localhost', '127.0.0.1', '::1'].includes(host)) {
+    throw new Error('Cloud Run requires a non-loopback MCP_HTTP_HOST');
+  }
+  return { host, port };
+}
+
 export function validateRemoteEnvironment(
   env:NodeJS.ProcessEnv
 ):RemoteConfigSummary {
@@ -54,6 +77,9 @@ export function validateRemoteEnvironment(
       .join('; ');
     throw new Error('Invalid remote production configuration: '+issues);
   }
+
+  // Catch Cloud Run's unsupported loopback bind before provisioning state.
+  remoteListenAddress(env);
 
   // Remote MCP may be reachable through a proxy even if it binds localhost.
   // Never allow boolean approved flags to replace one-time owner grants.
