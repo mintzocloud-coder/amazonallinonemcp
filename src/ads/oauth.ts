@@ -42,13 +42,15 @@ export class AdsOAuthController {
       return;
     }
 
-    const pending = await this.store.takePending(state);
-    if (!pending) {
-      res.status(400).send('Amazon Ads OAuth session expired');
-      return;
-    }
-
     try {
+      // Pending-state lookup may fail on storage outages. Keep that failure
+      // inside the callback's sanitized error boundary.
+      const pending = await this.store.takePending(state);
+      if (!pending) {
+        res.status(400).send('Amazon Ads OAuth session expired');
+        return;
+      }
+
       const tokens = await this.exchangeCode(code);
       const profiles = await this.fetchProfiles(
         tokens.accessToken,
@@ -72,10 +74,11 @@ export class AdsOAuthController {
         .send(
           `Amazon Ads linked successfully for seller ${pending.sellerId}. Profiles discovered: ${profiles.length}. You may close this window.`
         );
-    } catch (error) {
+    } catch {
+      // Never expose internal/provider error text in a public OAuth callback.
       res
         .status(500)
-        .send(error instanceof Error ? error.message : String(error));
+        .send('Amazon Ads authorization could not be completed. Please retry.');
     }
   }
 
