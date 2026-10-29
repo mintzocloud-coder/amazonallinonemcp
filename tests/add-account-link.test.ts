@@ -48,6 +48,48 @@ describe('seller consent link', () => {
     expect(pending.map(p => p.region)).toEqual(['EU','FE']);
   });
 
+  it('forwards the saved region into marketplace enrichment on OAuth callback', async () => {
+    const regions: Array<string | undefined> = [];
+    const upserts: any[] = [];
+    const store = {
+      async takePending(_state: string) {
+        return { action: 'add_account', familyId: 'family-1', region: 'FE', label: 'Japan' };
+      }
+    };
+    const connections = {
+      async upsertConnection(familyId: string, input: any) {
+        upserts.push({ familyId, ...input });
+        return { label: input.label };
+      }
+    };
+    const provider = new SellerCentralOAuthProvider({
+      ...config,
+      enrich: async (tokens: AmazonOAuthTokens, region?: 'NA' | 'EU' | 'FE') => {
+        regions.push(region);
+        return { ...tokens, marketplaceIds: ['A1VC38T7YXB528'] };
+      }
+    }, store as any, connections as any);
+    (provider as any).exchangeAmazonCode = async () => ({
+      accessToken: 'token', refreshToken: 'refresh', expiresAt: Date.now() + 60000,
+      tokenType: 'bearer'
+    });
+    const response = {
+      statusCode: 0,
+      status(code: number) { this.statusCode = code; return this; },
+      type(_type: string) { return this; },
+      send(_body: string) { return this; }
+    };
+    await provider.handleAmazonCallback({
+      query: { state: 'pending', spapi_oauth_code: 'code', selling_partner_id: 'seller-FE' }
+    } as any, response as any);
+    expect(response.statusCode).toBe(200);
+    expect(regions).toEqual(['FE']);
+    expect(upserts).toEqual([{
+      familyId: 'family-1', sellerId: 'seller-FE', refreshToken: 'refresh',
+      marketplaceIds: ['A1VC38T7YXB528'], label: 'Japan'
+    }]);
+  });
+
   it('rejects calls without authenticated remote context', async () => {
     await expect(getAddAccountLink({})).rejects.toThrow('authenticated remote');
   });
