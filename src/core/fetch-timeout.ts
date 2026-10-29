@@ -18,18 +18,25 @@ export async function fetchWithTimeout(
   init: RequestInit = {},
   timeoutMs: number = SP_API_REQUEST_TIMEOUT_MS
 ): Promise<Response> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError('Request timeout must be a positive finite number of milliseconds');
+  }
   const controller = new AbortController();
-  const urlForMessage = typeof url === 'string' ? url : url.toString();
+  // Preserve caller cancellation. Replacing init.signal would otherwise
+  // allow requests to continue after the MCP caller has disconnected.
+  const signal = init.signal
+    ? AbortSignal.any([init.signal, controller.signal])
+    : controller.signal;
   const timer = setTimeout(() => {
-    controller.abort(
-      new Error(`Request timed out after ${timeoutMs}ms: ${urlForMessage}`)
-    );
+    // Never put the request URL into an error: URLs may contain query tokens,
+    // and callers can persist network errors in idempotency/audit state.
+    controller.abort(new Error(`Request timed out after ${timeoutMs}ms`));
   }, timeoutMs);
   // Don't let a stuck timer hold the process open on its own.
   const maybeUnref = timer as unknown as { unref?: () => void };
   if (typeof maybeUnref.unref === 'function') maybeUnref.unref();
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await fetch(url, { ...init, signal });
   } finally {
     clearTimeout(timer);
   }
