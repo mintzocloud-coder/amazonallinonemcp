@@ -175,8 +175,9 @@ Amazon-owned mutation contract is verified. See
   return explicit pending evidence rather than claiming completion
 - Live sandbox/integration certification for the exact target seller account,
   roles and marketplaces
-- Distributed persistence/KMS adapters before active-active multi-instance
-  deployment
+- Live migration, KMS/IAM, restart/rollback and session-routing verification
+  before Cloud Run production deployment; Postgres/Redis/KMS adapters exist,
+  but process-local MCP transports are not yet certified for active-active
 
 A capability is not considered production-certified for a seller account until
 its Amazon roles, credentials, required approvals, live/sandbox contract tests
