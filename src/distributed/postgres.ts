@@ -13,6 +13,7 @@ import type {
 } from '../events/store.js';
 import type { AdsRegion, AdsSession } from '../ads/context.js';
 import type { AdsStore, PendingAdsLink } from '../ads/store.js';
+import type { AmazonRegion } from '../core/types.js';
 import type {
   AmazonOAuthStore,
   AmazonOAuthTokens,
@@ -218,7 +219,7 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
   async createPending(
     client:OAuthClientInformationFull,
     params:AuthorizationParams,
-    extra?:{action?:'add_account';familyId?:string;label?:string}
+    extra?:{action?:'add_account';familyId?:string;label?:string;region?:AmazonRegion}
   ):Promise<PendingOAuth> {
     const pending:PendingOAuth={
       id:randomUUID(),
@@ -227,7 +228,8 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
       createdAt:Date.now(),
       ...(extra?.action?{action:extra.action}:{}),
       ...(extra?.familyId?{familyId:extra.familyId}:{}),
-      ...(extra?.label?{label:extra.label}:{})
+      ...(extra?.label?{label:extra.label}:{}),
+      ...(extra?.region?{region:extra.region}:{})
     };
     await this.kv.put(
       'oauth.pending',

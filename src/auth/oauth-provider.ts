@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import type { AmazonRegion } from '../core/types.js';
 import type {
   OAuthClientInformationFull,
   OAuthTokenRevocationRequest,
@@ -20,8 +21,14 @@ export interface SellerCentralOAuthConfig {
   applicationId:string;
   redirectUri:string;
   consentUrl?:string;
-  enrich:(tokens:AmazonOAuthTokens)=>Promise<AmazonOAuthTokens>;
+  enrich:(tokens:AmazonOAuthTokens,region?:AmazonRegion)=>Promise<AmazonOAuthTokens>;
 }
+
+const REGIONAL_CONSENT_URLS:Record<AmazonRegion,string>={
+  NA:'https://sellercentral.amazon.com/apps/authorize/consent',
+  EU:'https://sellercentral-europe.amazon.com/apps/authorize/consent',
+  FE:'https://sellercentral.amazon.co.jp/apps/authorize/consent'
+};
 
 export class SellerCentralOAuthProvider implements OAuthServerProvider {
   readonly clientsStore:AmazonOAuthStore;
@@ -35,7 +42,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
 
   async authorize(client:OAuthClientInformationFull,params:AuthorizationParams,res:Response):Promise<void>{
     const pending=await this.clientsStore.createPending(client,params);
-    const url=new URL(this.config.consentUrl??'https://sellercentral.amazon.com/apps/authorize/consent');
+    const url=this.consentUrl('NA');
     url.searchParams.set('application_id',this.config.applicationId);
     url.searchParams.set('redirect_uri',this.config.redirectUri);
     url.searchParams.set('state',pending.id);
@@ -151,6 +158,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
   async beginAddAccount(input:{
     familyId:string;
     label?:string;
+    region?:AmazonRegion;
     client:OAuthClientInformationFull;
     scopes:string[];
   },res:Response):Promise<void>{
@@ -161,9 +169,10 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
         redirectUri:this.config.redirectUri,
         scopes:input.scopes
       },
-      {action:'add_account',familyId:input.familyId,label:input.label}
+      {action:'add_account',familyId:input.familyId,label:input.label,
+        ...(input.region&&input.region!=='NA'?{region:input.region}:{})}
     );
-    const url=new URL(this.config.consentUrl??'https://sellercentral.amazon.com/apps/authorize/consent');
+    const url=this.consentUrl(input.region??'NA');
     url.searchParams.set('application_id',this.config.applicationId);
     url.searchParams.set('redirect_uri',this.config.redirectUri);
     url.searchParams.set('state',pending.id);
@@ -177,7 +186,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
    * never from an untrusted tool argument. The pending OAuth state is
    * single-use and expires according to OAUTH_PENDING_TTL_MS (10 minutes).
    */
-  async createAddAccountLink(input: { familyId: string; label?: string }): Promise<string> {
+  async createAddAccountLink(input: { familyId: string; label?: string; region?: AmazonRegion }): Promise<string> {
     const syntheticClient = {
       client_id: 'mcp-add-account',
       redirect_uris: [this.config.redirectUri],
@@ -186,14 +195,22 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     const pending = await this.clientsStore.createPending(
       syntheticClient,
       { codeChallenge: 'mcp-add-account', redirectUri: this.config.redirectUri, scopes: [] },
-      { action: 'add_account', familyId: input.familyId, label: input.label }
+      { action: 'add_account', familyId: input.familyId, label: input.label,
+        ...(input.region&&input.region!=='NA'?{region:input.region}:{}) }
     );
-    const url = new URL(this.config.consentUrl ?? 'https://sellercentral.amazon.com/apps/authorize/consent');
+    const url = this.consentUrl(input.region??'NA');
     url.searchParams.set('application_id', this.config.applicationId);
     url.searchParams.set('redirect_uri', this.config.redirectUri);
     url.searchParams.set('state', pending.id);
     url.searchParams.set('version', 'beta');
     return url.toString();
+  }
+
+  private consentUrl(region:AmazonRegion):URL {
+    // A configured NA consent override does not override regional Seller Central hosts.
+    return new URL(region==='NA'&&this.config.consentUrl
+      ? this.config.consentUrl
+      : REGIONAL_CONSENT_URLS[region]);
   }
 
   async handleAmazonCallback(req:Request,res:Response):Promise<void>{
@@ -210,7 +227,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     try{
       let amazon=await this.exchangeAmazonCode(code);
       if(sellerId)amazon.sellerId=sellerId;
-      amazon=await this.config.enrich(amazon);
+      amazon=await this.config.enrich(amazon,pending.region);
       const resolvedSellerId=amazon.sellerId;
       if(!resolvedSellerId)throw new Error('Seller Central did not provide selling_partner_id');
 

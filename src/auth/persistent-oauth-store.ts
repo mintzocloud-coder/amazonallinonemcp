@@ -5,6 +5,7 @@ import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/serv
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { AuthorizationParams } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import { AesGcmEnvelope } from '../security/encrypted-store.js';
+import type { AmazonRegion } from '../core/types.js';
 
 export interface AmazonOAuthTokens {
   accessToken: string;
@@ -23,6 +24,7 @@ export interface PendingOAuth {
   createdAt:number;
   sellerId?:string;
   action?:'add_account';
+  region?:AmazonRegion;
   familyId?:string;
   label?:string;
 }
@@ -96,7 +98,7 @@ export interface AmazonOAuthStore extends OAuthRegisteredClientsStore {
   createPending(
     client:OAuthClientInformationFull,
     params:AuthorizationParams,
-    extra?:{action?:'add_account';familyId?:string;label?:string}
+    extra?:{action?:'add_account';familyId?:string;label?:string;region?:AmazonRegion}
   ):Promise<PendingOAuth>;
   getPending(
     id:string
@@ -195,14 +197,15 @@ export class PersistentOAuthStore implements AmazonOAuthStore {
   async createPending(
     client:OAuthClientInformationFull,
     params:AuthorizationParams,
-    extra?:{action?:'add_account';familyId?:string;label?:string}
+    extra?:{action?:'add_account';familyId?:string;label?:string;region?:AmazonRegion}
   ):Promise<PendingOAuth> {
     this.prune();
     const pending:PendingOAuth={
       id:randomUUID(),client,params,createdAt:Date.now(),
       ...(extra?.action?{action:extra.action}:{}),
       ...(extra?.familyId?{familyId:extra.familyId}:{}),
-      ...(extra?.label?{label:extra.label}:{})
+      ...(extra?.label?{label:extra.label}:{}),
+      ...(extra?.region?{region:extra.region}:{})
     };
     this.state.pending[pending.id]=pending;
     await this.flush();
