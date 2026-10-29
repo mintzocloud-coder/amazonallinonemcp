@@ -69,7 +69,15 @@ export class FileApprovalReplayStore implements ApprovalReplayStore {
     this.prune();
     if (this.state.used[jti]) throw new Error('Approval token already used');
     this.state.used[jti] = exp;
-    await this.flush();
+    try {
+      await this.flush();
+    } catch (error) {
+      // A failed rename cannot have committed the new replay snapshot.
+      // Allow a retry once the storage fault is repaired, without weakening
+      // replay protection for successfully persisted approvals.
+      delete this.state.used[jti];
+      throw error;
+    }
   }
 
   private load(): Promise<void> {
@@ -100,13 +108,16 @@ export class FileApprovalReplayStore implements ApprovalReplayStore {
   }
 
   private flush(): Promise<void> {
-    this.writeChain = this.writeChain.then(async () => {
+    const write = this.writeChain.then(async () => {
       await mkdir(dirname(this.filePath), { recursive: true });
       const temp = `${this.filePath}.tmp`;
       await writeFile(temp, JSON.stringify(this.state), { encoding: 'utf8', mode: 0o600 });
       await rename(temp, this.filePath);
     });
-    return this.writeChain;
+    // Keep the serialization queue usable after a transient disk error.
+    // Return the original rejection to the caller so the grant fails closed.
+    this.writeChain = write.then(() => undefined, () => undefined);
+    return write;
   }
 }
 
