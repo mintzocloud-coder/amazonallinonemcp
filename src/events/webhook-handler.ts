@@ -13,14 +13,18 @@ export function createNotificationWebhookHandler(
   config:NotificationWebhookConfig
 ):NotificationHandler {
   const target=new URL(config.url);
-  if(
-    target.protocol!=='https:' &&
-    target.hostname!=='localhost' &&
-    target.hostname!=='127.0.0.1'
-  ){
+  // Never permit a non-HTTP scheme or remote plaintext delivery. Even
+  // localhost must explicitly use HTTP rather than an arbitrary URL scheme.
+  const localHttp=target.protocol==='http:' && (
+    target.hostname==='localhost' || target.hostname==='127.0.0.1'
+  );
+  if(target.protocol!=='https:' && !localHttp){
     throw new Error(
-      'Notification webhook URL must use HTTPS except on localhost'
+      'Notification webhook URL must use HTTPS except HTTP on localhost'
     );
+  }
+  if(target.username || target.password){
+    throw new Error('Notification webhook URL must not include credentials');
   }
 
   return async(record:NotificationEventRecord):Promise<void>=>{
@@ -59,16 +63,15 @@ export function createNotificationWebhookHandler(
         method:'POST',
         headers,
         body,
-        signal:controller.signal
+        signal:controller.signal,
+        // Do not forward redacted seller events or HMAC signatures to an
+        // arbitrary redirect destination (including private network hosts).
+        redirect:'error'
       });
       if(!response.ok){
-        const text=await response.text();
-        throw new Error(
-          'Notification webhook returned '+
-          response.status+
-          ': '+
-          text.slice(0,500)
-        );
+        // Webhook response bodies are untrusted and can contain secrets/PII.
+        // The processor persists error messages, so record status only.
+        throw new Error('Notification webhook returned HTTP '+response.status);
       }
     }finally{
       clearTimeout(timer);
