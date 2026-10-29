@@ -27,6 +27,22 @@ function unwrapBody(raw:string):string {
   return raw;
 }
 
+/** A queue is consumed destructively, so it must never be assigned to two sellers. */
+function assertValidSources(sources:SqsNotificationSource[]):void {
+  const queueUrls=new Set<string>();
+  for(const [index,source] of sources.entries()){
+    if(!source.sellerId.trim()||!source.queueUrl.trim()||
+       source.sellerId!==source.sellerId.trim()||
+       source.queueUrl!==source.queueUrl.trim()){
+      throw new Error(`Notification source ${index} requires nonempty sellerId and queueUrl without surrounding whitespace`);
+    }
+    if(queueUrls.has(source.queueUrl)){
+      throw new Error(`Duplicate notification queue URL at index ${index}: each queue must belong to one seller`);
+    }
+    queueUrls.add(source.queueUrl);
+  }
+}
+
 export class NotificationSqsWorker {
   private stopped=false;
   private readonly clients=new Map<string,SQSClient>();
@@ -34,7 +50,9 @@ export class NotificationSqsWorker {
   constructor(
     private readonly store:NotificationEventStore,
     private readonly config:NotificationSqsWorkerConfig
-  ) {}
+  ) {
+    assertValidSources(config.sources);
+  }
 
   stop():void {
     this.stopped=true;
@@ -42,6 +60,9 @@ export class NotificationSqsWorker {
 
   async run():Promise<void> {
     this.stopped=false;
+    // An empty source list otherwise creates a synchronous, uninterruptible
+    // busy loop that can starve the server's event loop.
+    if(this.config.sources.length===0)return;
     while(!this.stopped){
       for(const source of this.config.sources){
         if(this.stopped)break;
@@ -120,7 +141,7 @@ export function parseSqsSources(raw:string|undefined):SqsNotificationSource[] {
   if(!raw)return [];
   const parsed=JSON.parse(raw) as unknown;
   if(!Array.isArray(parsed))throw new Error('NOTIFICATION_SQS_CONFIG_JSON must be a JSON array');
-  return parsed.map((value,index)=>{
+  const sources=parsed.map((value,index)=>{
     if(!value||typeof value!=='object')throw new Error(`Invalid notification source at index ${index}`);
     const source=value as Record<string,unknown>;
     if(typeof source.sellerId!=='string'||typeof source.queueUrl!=='string'){
@@ -132,4 +153,6 @@ export function parseSqsSources(raw:string|undefined):SqsNotificationSource[] {
       region:typeof source.region==='string'?source.region:undefined
     };
   });
+  assertValidSources(sources);
+  return sources;
 }

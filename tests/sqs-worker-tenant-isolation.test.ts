@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DeleteMessageCommand, ReceiveMessageCommand } from '@aws-sdk/client-sqs';
-import { NotificationSqsWorker } from '../src/events/sqs-worker.js';
+import { NotificationSqsWorker, parseSqsSources } from '../src/events/sqs-worker.js';
 import type { NotificationEventRecord, NotificationEventStore } from '../src/events/store.js';
 
 describe('SQS notification tenant isolation',()=>{
@@ -62,4 +62,33 @@ describe('SQS notification tenant isolation',()=>{
     expect(records.size).toBe(1);
     expect(store.putIfAbsent).toHaveBeenCalledTimes(2);
   });
+  it('returns without spinning when no SQS sources are configured',async()=>{
+    const store={putIfAbsent:vi.fn()} as unknown as NotificationEventStore;
+    const worker=new NotificationSqsWorker(store,{sources:[]});
+    await expect(worker.run()).resolves.toBeUndefined();
+    expect(await worker.pollOnce()).toBe(0);
+  });
+
+  it('rejects a queue URL assigned to multiple sellers before consuming messages',()=>{
+    const sources=[
+      {sellerId:'SELLER_A',queueUrl:'https://sqs.example.test/shared'},
+      {sellerId:'SELLER_B',queueUrl:'https://sqs.example.test/shared'}
+    ];
+    expect(()=>parseSqsSources(JSON.stringify(sources))).toThrow(/Duplicate notification queue URL/);
+    const store={putIfAbsent:vi.fn()} as unknown as NotificationEventStore;
+    expect(()=>new NotificationSqsWorker(store,{sources})).toThrow(/Duplicate notification queue URL/);
+    expect(store.putIfAbsent).not.toHaveBeenCalled();
+  });
+
+  it('rejects blank or whitespace-padded seller IDs and queue URLs',()=>{
+    for(const source of [
+      {sellerId:' ',queueUrl:'https://sqs.example.test/a'},
+      {sellerId:'SELLER_A',queueUrl:'  '},
+      {sellerId:' SELLER_A',queueUrl:'https://sqs.example.test/a'},
+      {sellerId:'SELLER_A',queueUrl:'https://sqs.example.test/a '}
+    ]){
+      expect(()=>parseSqsSources(JSON.stringify([source]))).toThrow(/nonempty sellerId and queueUrl/);
+    }
+  });
+
 });
