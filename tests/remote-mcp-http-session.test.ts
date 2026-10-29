@@ -29,6 +29,11 @@ describe('remote MCP HTTP session tenant isolation', () => {
     const key = Buffer.alloc(32, 7);
     const oauthPath = join(directory, 'oauth.enc');
     const store = await PersistentOAuthStore.open(oauthPath, key);
+    await store.registerClient({
+      client_id: 'client-a',
+      redirect_uris: ['http://localhost/callback'],
+      client_secret: 'synthetic-client-secret'
+    } as any);
     const amazon = {
       accessToken: 'synthetic-amazon-access',
       refreshToken: 'synthetic-amazon-refresh',
@@ -58,6 +63,8 @@ describe('remote MCP HTTP session tenant isolation', () => {
       MCP_HTTP_PORT: '0',
       LWA_CLIENT_ID: 'synthetic-client',
       LWA_CLIENT_SECRET: 'synthetic-secret',
+      ADS_OAUTH_AUTHORIZE_URL: 'not-a-valid-ads-consent-url',
+      SELLER_CENTRAL_CONSENT_URL: 'not-a-valid-seller-consent-url',
       TOKEN_ENCRYPTION_KEY: key.toString('base64'),
       APPROVAL_MODE: 'runtime',
       OWNER_APPROVAL_SECRET: Buffer.alloc(32, 8).toString('base64'),
@@ -196,4 +203,37 @@ describe('remote MCP HTTP session tenant isolation', () => {
     await freshPing.body?.cancel();
     sessionId = freshSessionId;
   }, 60_000);
+
+  it('does not reflect account-selection failures or connected seller IDs in MCP errors', async () => {
+    const marker = 'untrusted-secret-marker';
+    const response = await post(ownerToken, {
+      jsonrpc: '2.0', id: 17, method: 'tools/call',
+      params: { name: 'accounts.listConnectedSellers', arguments: { sellerId: marker } }
+    });
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual({
+      jsonrpc: '2.0',
+      error: { code: -32603, message: 'Internal server error' },
+      id: null
+    });
+    expect(body).not.toContain(marker);
+    expect(body).not.toContain('SELLER_A');
+  });
+
+  it('sanitizes Seller Central add-account consent errors', async () => {
+    const response = await fetch(`${baseUrl}/oauth/amazon/add-account`, {
+      headers: { authorization: `Bearer ${ownerToken}` }
+    });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'internal_server_error' });
+  });
+
+  it('sanitizes Amazon Ads linking errors', async () => {
+    const response = await fetch(`${baseUrl}/ads/link?region=na`, {
+      headers: { authorization: `Bearer ${ownerToken}` }
+    });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'internal_server_error' });
+  });
 });
