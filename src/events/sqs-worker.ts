@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   DeleteMessageCommand,
   ReceiveMessageCommand,
@@ -17,6 +18,7 @@ export interface NotificationSqsWorkerConfig {
   waitTimeSeconds?:number;
   visibilityTimeoutSeconds?:number;
   maxMessages?:number;
+  errorDelayMs?:number;
 }
 
 function unwrapBody(raw:string):string {
@@ -66,7 +68,19 @@ export class NotificationSqsWorker {
     while(!this.stopped){
       for(const source of this.config.sources){
         if(this.stopped)break;
-        await this.pollSource(source);
+        try{
+          await this.pollSource(source);
+        }catch(error){
+          // A temporary SQS/network/IAM failure must not permanently stop
+          // ingestion for this or other configured queues.
+          console.error(
+            'Amazon notification SQS poll failed; retrying:',
+            error instanceof Error?error.name:'unknown error'
+          );
+          if(!this.stopped){
+            await sleep(Math.max(this.config.errorDelayMs??5000,250),undefined,{ref:false});
+          }
+        }
       }
     }
   }
