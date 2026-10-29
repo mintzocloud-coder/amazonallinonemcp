@@ -79,13 +79,31 @@ export class AdsClient {
       );
     }
 
+    // Never let a tool-provided header override the authenticated Ads identity.
+    // HTTP header names are case-insensitive, including in custom header maps.
+    const protectedHeaders = new Set([
+      'authorization',
+      'amazon-advertising-api-scope',
+      'amazon-advertising-api-clientid',
+      'amazon-ads-clientid',
+      'amazon-ads-accountid'
+    ]);
+    for (const name of Object.keys(init.headers ?? {})) {
+      if (protectedHeaders.has(name.toLowerCase())) {
+        throw new AdsProfileScopeError(`Ads request header ${name} cannot override the authenticated account context`);
+      }
+    }
+
     const actionId = newActionId();
     const requestDigest = digest({
       method: operation.method,
       path: operation.path,
       profileId,
       query: init.query,
-      body: init.body
+      body: init.body,
+      accountId: init.accountId,
+      headerMode: init.headerMode,
+      headers: init.headers
     });
 
     const mutation = operation.risk !== 'read';
@@ -220,7 +238,7 @@ export class AdsClient {
         }
       );
 
-      if (response.status === 401 && !refreshed) {
+      if (response.status === 401 && !refreshed && attempt < retries) {
         recordApiResult('ads', operation.id, 'retry');
         this.tokenProvider.clear();
         refreshed = true;
@@ -258,10 +276,11 @@ export class AdsClient {
       try { body = raw ? JSON.parse(raw) : undefined; } catch {}
 
       const throttled = response.status === 429;
-      const retrySafe = operation.risk === 'read' || operation.method === 'GET' ||
-        operation.method === 'PUT' || operation.method === 'DELETE';
+      // Even PUT/DELETE may have been applied before a 5xx. Never
+      // automatically replay a mutation with an unknown outcome.
+      const retrySafe = !mutation;
       const serverError = response.status >= 500;
-      const retryable = throttled || (serverError && retrySafe);
+      const retryable = retrySafe && (throttled || serverError);
 
       if (!retryable || attempt === retries) {
         if (mutationKey && serverError) {
