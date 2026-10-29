@@ -55,10 +55,12 @@ export function validateRemoteEnvironment(
     throw new Error('Invalid remote production configuration: '+issues);
   }
 
-  if(result.data.APPROVAL_MODE==='legacy-boolean'&&env.ALLOW_LEGACY_APPROVAL!=='true'){
+  // Remote MCP may be reachable through a proxy even if it binds localhost.
+  // Never allow boolean approved flags to replace one-time owner grants.
+  if(result.data.APPROVAL_MODE!=='runtime'){
     throw new Error(
-      'Invalid remote production configuration: APPROVAL_MODE: legacy-boolean '+
-      'requires ALLOW_LEGACY_APPROVAL=true (test environments only)'
+      'Invalid remote production configuration: APPROVAL_MODE must be runtime; '+
+      'legacy-boolean is only supported in local unit tests'
     );
   }
 
