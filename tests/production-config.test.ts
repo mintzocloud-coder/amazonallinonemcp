@@ -83,7 +83,7 @@ describe('remote production configuration',()=>{
       POSTGRES_URL:'postgresql://user:pass@db.example.test/amazonmcp',
       REDIS_URL:'redis://redis.example.test:6379',
       STATE_KMS_KEY_ID:'arn:aws:kms:us-east-1:123456789012:key/test'
-    })).toMatchObject({stateBackend:'distributed'});
+    }))).toMatchObject({stateBackend:'distributed'});
   });
 
   it('requires Ads client ID and secret as a pair',()=>{
