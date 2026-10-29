@@ -115,9 +115,12 @@ replica. The distributed mode requires:
   envelope data key;
 - optional `STATE_KMS_REGION` (otherwise `AWS_REGION` is used).
 
-The service creates its required PostgreSQL tables on startup. The database
-identity therefore needs schema/table/index creation permission for the initial
-rollout and normal read/write permission afterward.
+The service creates its required PostgreSQL tables on startup, including shared
+seller-connection families, client plans and atomic UTC-day free-tier counters.
+The database identity therefore needs schema/table/index creation permission for
+the initial rollout and normal read/write permission afterward. Seller refresh
+tokens remain AES-256-GCM encrypted inside PostgreSQL; all replicas share the
+same KMS-protected envelope key. Never put these tokens into SQL logs.
 
 The KMS workload identity needs `kms:GenerateDataKey` and `kms:Decrypt` on
 the configured KMS key. On first startup, one replica generates an AES-256 data
@@ -139,16 +142,31 @@ behind a load balancer, enable session affinity using `Mcp-Session-Id`; shared
 persistence does not make an established transport session portable between
 replicas.
 
+**Migration release gate:** Existing file-backed `seller-connections.enc` and
+`client-plans.json` records are NOT imported automatically. Do not switch a live
+installation to distributed mode until a separately reviewed, idempotent
+migration has copied every family, primary selection, refresh token, plan and
+UTC-day usage record, with counts and decryptability verified under a write
+freeze. Run `npm run migrate:tenant-state` with `MIGRATION_WRITE_FROZEN=YES`,
+`LEGACY_TOKEN_ENCRYPTION_KEY`, `POSTGRES_URL` and `STATE_KMS_KEY_ID` after
+backing up both source files and the old key. `MIGRATION_RESUME=YES` is only
+for an inspected partial import; never use it while application writes run. Keep the original encrypted backup and key for rollback. New installs
+can start with empty distributed tenant state. A successful `/ready` response
+is not migration or production certification.
+
 Recommended rollout order:
 
-1. provision PostgreSQL, Redis and KMS with private network access;
-2. back up the current file-state deployment and keep its encryption key;
-3. set `STATE_BACKEND=distributed` plus the three required backend variables;
-4. start one replica and verify `/ready`, OAuth, Ads linkage, jobs and
-   notifications;
-5. only then add replicas with load-balancer session affinity;
-6. keep write traffic gated by the existing one-time owner approvals during the
-   rollout.
+1. Provision PostgreSQL, Redis and KMS with private network access.
+2. Back up the current file-state deployment and keep its encryption key.
+3. For an existing installation, perform and verify the explicit migration
+   under a write freeze; **do not skip this step**.
+4. Set `STATE_BACKEND=distributed` plus the three required backend variables.
+5. Start one replica and verify `/ready`, OAuth, Ads linkage, seller connections,
+   client plans, free-tier call accounting, jobs and notifications.
+6. Run two-replica and restart tests against the deployment environment; enable
+   session affinity on `Mcp-Session-Id` before adding replicas.
+7. Keep write traffic gated by one-time owner approvals, and verify rollback
+   before declaring a production release.
 
 ## Owner approvals
 

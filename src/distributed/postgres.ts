@@ -71,6 +71,16 @@ export async function initializePostgresSchema(pool:Pool):Promise<void> {
     'ON amazon_mcp_events(seller_id,status,next_attempt_at,received_at,id)'
   );
   await pool.query(
+    'CREATE TABLE IF NOT EXISTS amazon_mcp_client_plans ('+
+    "client_id text PRIMARY KEY, plan text NOT NULL CHECK(plan IN ('free','paid')), "+
+    'updated_at timestamptz NOT NULL DEFAULT now())'
+  );
+  await pool.query(
+    'CREATE TABLE IF NOT EXISTS amazon_mcp_client_usage ('+
+    'client_id text NOT NULL, day date NOT NULL, count integer NOT NULL, '+
+    'PRIMARY KEY(client_id,day))'
+  );
+  await pool.query(
     'CREATE TABLE IF NOT EXISTS amazon_mcp_audit ('+
     'id bigserial PRIMARY KEY, seller_id text NOT NULL, operation_id text NOT NULL, '+
     'at timestamptz NOT NULL, record jsonb NOT NULL)'

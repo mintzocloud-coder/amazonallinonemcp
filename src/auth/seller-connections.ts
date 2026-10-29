@@ -32,6 +32,16 @@ export interface SellerConnectionFamily {
   connections: SellerConnection[];
 }
 
+/** Shared contract for file and transactional PostgreSQL implementations. */
+export interface SellerConnectionRepository {
+  getFamily(familyId: string): Promise<SellerConnectionFamily>;
+  upsertConnection(familyId: string, input: UpsertConnectionInput): Promise<SellerConnection>;
+  setPrimary(familyId: string, sellerId: string): Promise<SellerConnection[]>;
+  touchLastUsed(familyId: string, sellerId: string): Promise<void>;
+  findFamiliesBySellerId(sellerId: string): Promise<string[]>;
+  findFamilyBySellerId(sellerId: string): Promise<string | undefined>;
+}
+
 /**
  * Per-request connection context, mirroring the withAmazonSession pattern.
  * Installed by the remote session handler before any tool runs so account
@@ -41,7 +51,7 @@ export interface SellerConnectionContextValue {
   familyId: string;
   connections: SellerConnection[];
   primarySellerId?: string;
-  store: SellerConnectionStore;
+  store: SellerConnectionRepository;
 }
 
 const storage = new AsyncLocalStorage<SellerConnectionContextValue>();
@@ -268,7 +278,7 @@ export class SellerConnectionStore {
  * connection list always reflects the login, even for legacy bearers.
  */
 export async function ensureFamilyConnection(
-  store: SellerConnectionStore,
+  store: SellerConnectionRepository,
   familyId: string,
   tokens: AmazonOAuthTokens
 ): Promise<void> {
