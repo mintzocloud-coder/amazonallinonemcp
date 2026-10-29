@@ -37,8 +37,6 @@ import { initializeDistributedState, closeDistributedState } from '../distribute
 import { PostgresSellerConnectionStore, PostgresClientPlanStore } from '../distributed/tenant-state.js';
 import { ownedSessionTransport, sessionOwnerKey } from './session-owner.js';
 
-const transports=new Map<string,{transport:StreamableHTTPServerTransport;ownerKey:string}>();
-
 function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string;sellerId?:string}{
   if(!body||typeof body!=='object')return {};
   const root=body as Record<string,unknown>;
@@ -106,6 +104,8 @@ async function enrichAmazonTokens(
 
 export async function startRemoteServer(env=process.env):Promise<Server> {
   const configSummary=validateRemoteEnvironment(env);
+  // Each listener owns its transports; a restart must never inherit old session IDs.
+  const transports=new Map<string,{transport:StreamableHTTPServerTransport;ownerKey:string}>();
   const distributed=await initializeDistributedState(env);
   const startedAt=Date.now();
   const publicRaw=env.MCP_SERVER_URL;
