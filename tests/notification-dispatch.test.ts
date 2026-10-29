@@ -40,6 +40,47 @@ describe('notification proactive dispatch',()=>{
     expect(init.headers['x-amazonallinonemcp-signature']).toMatch(/^sha256=/);
   });
 
+  it('rejects unsafe webhook URL schemes and embedded credentials',()=>{
+    expect(()=>createNotificationWebhookHandler({
+      url:'ftp://localhost/hook'
+    })).toThrow(/HTTPS/);
+    expect(()=>createNotificationWebhookHandler({
+      url:'http://events.example.test/hook'
+    })).toThrow(/HTTPS/);
+    expect(()=>createNotificationWebhookHandler({
+      url:'https://user:password@events.example.test/hook'
+    })).toThrow(/credentials/);
+    expect(()=>createNotificationWebhookHandler({
+      url:'http://localhost:8080/hook'
+    })).not.toThrow();
+  });
+
+  it('disallows redirects and does not leak webhook response bodies into errors',async()=>{
+    const fetchMock=vi.fn().mockResolvedValue(
+      new Response('buyer@example.com secret=private',{status:502})
+    );
+    vi.stubGlobal('fetch',fetchMock);
+    const handler=createNotificationWebhookHandler({
+      url:'https://events.example.test/hook',
+      secret:'owner-secret'
+    });
+    const record={
+      id:'EVENT3',
+      sellerId:'SELLER1',
+      source:'sqs' as const,
+      event:{notificationType:'ORDER_CHANGE',payload:{safe:'ok'}},
+      status:'processing' as const,
+      attempts:1,
+      receivedAt:new Date().toISOString(),
+      updatedAt:new Date().toISOString()
+    };
+    await expect(handler(record)).rejects.toThrow(
+      /^Notification webhook returned HTTP 502$/
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1].redirect).toBe('error');
+  });
+
   it('uses wildcard handler for unknown notification types',async()=>{
     const mark=vi.fn()
       .mockResolvedValueOnce({status:'succeeded'});
