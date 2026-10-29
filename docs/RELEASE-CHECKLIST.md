@@ -6,6 +6,7 @@ implementation and a seller-account-certified release.
 ## Completed foundation
 
 - [x] Seller Central OAuth and encrypted persistent sessions
+- [x] Regional add-account consent links (NA/EU/FE), pending-region persistence, and region-aware marketplace discovery (unit coverage only)
 - [x] Amazon Ads OAuth/profile isolation
 - [x] Seller/marketplace/profile scope binding
 - [x] Runtime one-time owner approvals with replay prevention
@@ -97,6 +98,7 @@ Remaining:
 ## Certification and deployment
 
 - [x] Optional live SP-API smoke-test harness
+- [ ] Verify NA/EU/FE add-account OAuth callbacks and marketplace participation discovery with real seller accounts
 - [ ] Run live/sandbox contract tests with the target Seller Central account,
       exact roles and target marketplaces
 - [ ] Run Ads integration tests with the target Ads profiles

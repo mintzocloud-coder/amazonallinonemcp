@@ -18,7 +18,8 @@ import {
   selectSellerConnection,
   withSellerConnections
 } from '../auth/seller-connections.js';
-import { endpointForMarketplace } from '../core/marketplaces.js';
+import { endpointForRegion, regionForMarketplace } from '../core/marketplaces.js';
+import type { AmazonRegion } from '../core/types.js';
 import { ApprovalAuthority, decodeApprovalSecret, withApprovalGrant } from '../security/approval.js';
 import { AdsSessionStore } from '../ads/store.js';
 import { AdsOAuthController } from '../ads/oauth.js';
@@ -78,11 +79,12 @@ function encryptionKey(env:NodeJS.ProcessEnv):Buffer {
 
 async function enrichAmazonTokens(
   tokens:AmazonOAuthTokens,
-  env:NodeJS.ProcessEnv
+  env:NodeJS.ProcessEnv,
+  region?:AmazonRegion
 ):Promise<AmazonOAuthTokens> {
   if(!tokens.sellerId)throw new Error('Seller Central did not provide selling_partner_id');
   const bootstrap=env.SP_API_BOOTSTRAP_MARKETPLACE_ID || env.DEFAULT_MARKETPLACE_ID || 'ATVPDKIKX0DER';
-  const url=new URL('/sellers/v1/marketplaceParticipations',endpointForMarketplace(bootstrap));
+  const url=new URL('/sellers/v1/marketplaceParticipations',endpointForRegion(region??regionForMarketplace(bootstrap)));
   const response=await fetch(url,{
     headers:{
       'x-amz-access-token':tokens.accessToken,
@@ -205,7 +207,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     applicationId:env.SP_API_APPLICATION_ID || appConfig.clientId,
     redirectUri,
     consentUrl:env.SELLER_CENTRAL_CONSENT_URL,
-    enrich:tokens=>enrichAmazonTokens(tokens,env)
+    enrich:(tokens,region)=>enrichAmazonTokens(tokens,env,region)
   },store,sellerConnections);
   // The authenticated request's family ID is supplied by AsyncLocalStorage.
   setAddAccountLinkProvider(input => provider.createAddAccountLink(input));
@@ -363,9 +365,15 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
       if(!client){res.status(500).json({error:'oauth_client_not_found'});return;}
       const rawLabel=typeof req.query.label==='string'?req.query.label:'';
       const label=rawLabel.trim()?rawLabel.trim().slice(0,80):undefined;
+      const rawRegion=typeof req.query.region==='string'?req.query.region:'NA';
+      if(!['NA','EU','FE'].includes(rawRegion)){
+        res.status(400).json({error:'region_must_be_NA_EU_or_FE'});
+        return;
+      }
       await provider.beginAddAccount({
         familyId:record.familyId,
         label,
+        region:rawRegion as AmazonRegion,
         client,
         scopes:record.scopes
       },res);

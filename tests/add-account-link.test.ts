@@ -32,22 +32,38 @@ describe('seller consent link', () => {
     expect(pending[0].client.client_id).toBe('mcp-add-account');
   });
 
+  it('selects the correct EU and FE Seller Central consent hosts and persists region', async () => {
+    const pending: any[] = [];
+    const store = {
+      async createPending(_client: any, _params: any, extra: any) {
+        pending.push(extra);
+        return { id: 'regional-state' };
+      }
+    };
+    const provider = new SellerCentralOAuthProvider(config, store as any);
+    const eu = new URL(await provider.createAddAccountLink({ familyId: 'family-1', region: 'EU' }));
+    const fe = new URL(await provider.createAddAccountLink({ familyId: 'family-1', region: 'FE' }));
+    expect(eu.hostname).toBe('sellercentral-europe.amazon.com');
+    expect(fe.hostname).toBe('sellercentral.amazon.co.jp');
+    expect(pending.map(p => p.region)).toEqual(['EU','FE']);
+  });
+
   it('rejects calls without authenticated remote context', async () => {
     await expect(getAddAccountLink({})).rejects.toThrow('authenticated remote');
   });
 
   it('binds link creation to the caller family, not an input family ID', async () => {
-    const seen: string[] = [];
+    const seen: Array<{familyId:string;region?:string}> = [];
     setAddAccountLinkProvider(async input => {
-      seen.push(input.familyId);
+      seen.push({familyId:input.familyId,region:input.region});
       return 'https://sellercentral.amazon.com/apps/authorize/consent?state=one-time';
     });
     try {
       const context = { familyId: 'family-B', connections: [], store: {} as any };
-      const result = await withSellerConnections(context, () => getAddAccountLink({ label: 'Seller B' }));
+      const result = await withSellerConnections(context, () => getAddAccountLink({ label: 'Seller B', region: 'EU' }));
       expect(result.expiresInMinutes).toBe(10);
       expect(result.authorizationUrl).toContain('state=one-time');
-      expect(seen).toEqual(['family-B']);
+      expect(seen).toEqual([{familyId:'family-B',region:'EU'}]);
     } finally {
       setAddAccountLinkProvider(undefined);
     }

@@ -3,9 +3,12 @@
  * from the authenticated MCP request context, never from tool arguments.
  * Local stdio mode intentionally has no provider.
  */
+import type { AmazonRegion } from '../core/types.js';
+
 export type AddAccountLinkProvider = (input: {
   familyId: string;
   label?: string;
+  region?: AmazonRegion;
 }) => Promise<string>;
 
 let provider: AddAccountLinkProvider | undefined;
