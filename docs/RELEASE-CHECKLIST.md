@@ -105,7 +105,14 @@ Remaining:
 - [ ] Verify notification SQS IAM policy and delivery in the deployment account
 - [ ] Verify owner approval issuance/consumption through the real MCP client
 - [x] Verify restore procedure for encrypted persistent state
-- [ ] Add distributed Postgres/Redis/KMS adapters before active-active replicas
+- [x] Implement distributed Postgres/Redis/KMS adapters and shared encrypted
+      seller connections/client plans (PR #17; PostgreSQL integration CI only)
+- [ ] Rehearse full legacy file-state migration (OAuth, Ads, jobs, events,
+      seller families, plans and usage), backup restore and rollback
+- [ ] Verify Cloud Run KMS/IAM, persistent state, cold-start/restart behavior
+      and real MCP client session reinitialization
+- [ ] Verify multi-instance MCP session routing; Cloud Run cookie affinity is
+      best effort and is not `Mcp-Session-Id`-based routing
 - [x] Add a dependency lockfile/reproducible dependency install before release
       tagging
 
