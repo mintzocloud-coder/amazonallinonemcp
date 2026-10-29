@@ -14,6 +14,7 @@ import { Pool } from 'pg';
 import { AesGcmEnvelope, decodeEncryptionKey } from '../src/security/encrypted-store.js';
 import { resolveKmsStateDataKey } from '../src/security/kms-key.js';
 import { initializePostgresSchema } from '../src/distributed/postgres.js';
+import { assertMatchingMigratedFamily, assertMatchingMigratedPlan } from '../src/distributed/migration-conflicts.js';
 import type { SellerConnectionFamily } from '../src/auth/seller-connections.js';
 import type { ClientPlan } from '../src/remote/client-plans.js';
 
@@ -100,18 +101,39 @@ async function main(): Promise<void> {
       }
 
       for (const [familyId, family] of Object.entries(connections.families)) {
-        await client.query(
-          'INSERT INTO amazon_mcp_kv(namespace,key,value) VALUES($1,$2,$3) ' +
-          'ON CONFLICT(namespace,key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()',
-          ['seller.connections', familyId, destinationEnvelope.encrypt(family)]
+        const current = await client.query<{ value: string }>(
+          "SELECT value FROM amazon_mcp_kv WHERE namespace='seller.connections' AND key=$1 FOR UPDATE",
+          [familyId]
         );
+        if (current.rows[0]) {
+          assertMatchingMigratedFamily(
+            destinationEnvelope.decrypt<SellerConnectionFamily>(current.rows[0].value),
+            family,
+            familyId
+          );
+        } else {
+          // Never clobber a newer token rotation or primary selection on resume.
+          await client.query(
+            'INSERT INTO amazon_mcp_kv(namespace,key,value) VALUES($1,$2,$3) ' +
+            'ON CONFLICT(namespace,key) DO NOTHING',
+            ['seller.connections', familyId, destinationEnvelope.encrypt(family)]
+          );
+        }
       }
       for (const [clientId, record] of Object.entries(plans.plans)) {
-        await client.query(
-          'INSERT INTO amazon_mcp_client_plans(client_id,plan,updated_at) VALUES($1,$2,$3) ' +
-          'ON CONFLICT(client_id) DO UPDATE SET plan=EXCLUDED.plan,updated_at=EXCLUDED.updated_at',
-          [clientId, record.plan, record.updatedAt]
+        const current = await client.query<{ plan: ClientPlan; updated_at: Date }>(
+          'SELECT plan,updated_at FROM amazon_mcp_client_plans WHERE client_id=$1 FOR UPDATE',
+          [clientId]
         );
+        if (current.rows[0]) {
+          assertMatchingMigratedPlan(current.rows[0], record, clientId);
+        } else {
+          await client.query(
+            'INSERT INTO amazon_mcp_client_plans(client_id,plan,updated_at) VALUES($1,$2,$3) ' +
+            'ON CONFLICT(client_id) DO NOTHING',
+            [clientId, record.plan, record.updatedAt]
+          );
+        }
       }
       for (const [clientId, record] of Object.entries(plans.usage)) {
         await client.query(
