@@ -221,10 +221,12 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     const sellerId=typeof req.query.selling_partner_id==='string'?req.query.selling_partner_id:undefined;
     if(!state||!code){res.status(400).send('Missing Amazon OAuth state or code');return;}
 
-    const pending=await this.clientsStore.takePending(state);
-    if(!pending){res.status(400).send('OAuth session expired');return;}
-
     try{
+      // State storage can fail (database/KMS outage); handle it like any other
+      // callback failure instead of creating an unhandled rejection.
+      const pending=await this.clientsStore.takePending(state);
+      if(!pending){res.status(400).send('OAuth session expired');return;}
+
       let amazon=await this.exchangeAmazonCode(code);
       if(sellerId)amazon.sellerId=sellerId;
       amazon=await this.config.enrich(amazon,pending.region);
@@ -256,8 +258,10 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
       target.searchParams.set('code',internalCode);
       if(pending.params.state)target.searchParams.set('state',pending.params.state);
       res.redirect(target.toString());
-    }catch(error){
-      res.status(500).send(error instanceof Error?error.message:String(error));
+    }catch{
+      // Callback responses are browser-visible. Storage/provider errors can
+      // include credentials or tokens; never reflect their raw messages.
+      res.status(500).send('Amazon authorization could not be completed. Please retry.');
     }
   }
 
