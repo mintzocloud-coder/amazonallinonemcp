@@ -29,6 +29,17 @@ describe('remote production configuration',()=>{
     }))).toThrow(/Invalid remote production configuration/);
   });
 
+  it.each([
+    'https://mcp.example.test/mcp',
+    'http://localhost:3000/mcp'
+  ])('rejects explicit legacy approval opt-in on remote URL %s',url=>{
+    expect(()=>validateRemoteEnvironment(env({
+      MCP_SERVER_URL:url,
+      APPROVAL_MODE:'legacy-boolean',
+      ALLOW_LEGACY_APPROVAL:'true'
+    }))).toThrow(/APPROVAL_MODE must be runtime/);
+  });
+
   it('rejects a weak owner admin token',()=>{
     expect(()=>validateRemoteEnvironment(env({
       OWNER_ADMIN_TOKEN:'short'
