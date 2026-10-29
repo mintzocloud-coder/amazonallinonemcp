@@ -48,7 +48,10 @@ describe('fetchWithTimeout safety', () => {
 
     await vi.advanceTimersByTimeAsync(25);
     await assertion;
-    const error = await pending.catch((reason: unknown) => reason as Error);
+    const error = await pending.then(
+      () => { throw new Error('Expected timeout rejection'); },
+      (reason: unknown): Error => reason as Error
+    );
     expect(error.message).not.toContain('top-secret');
     expect(error.message).not.toContain('password');
     expect(error.message).not.toContain('example.test');
