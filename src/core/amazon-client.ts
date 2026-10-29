@@ -22,6 +22,7 @@ export class AmazonHttpError extends Error {
 }
 
 export class MarketplaceScopeError extends Error {}
+export class AmazonHeaderScopeError extends Error {}
 export class DuplicateMutationError extends Error {}
 export class AmbiguousMutationError extends Error {}
 
@@ -64,12 +65,24 @@ export class AmazonClient {
       );
     }
 
+    // Caller-supplied headers must never replace the authenticated SP-API identity.
+    // Header names are case-insensitive, including in custom header maps.
+    const protectedHeaders = new Set(['x-amz-access-token', 'authorization', 'host']);
+    for (const name of Object.keys(init.headers ?? {})) {
+      if (protectedHeaders.has(name.toLowerCase())) {
+        throw new AmazonHeaderScopeError(
+          `SP-API request header ${name} cannot override authenticated transport headers`
+        );
+      }
+    }
+
     const actionId = newActionId();
     const requestDigest = digest({
       method: operation.method,
       path: operation.path,
       query: init.query,
-      body: init.body
+      body: init.body,
+      headers: init.headers
     });
 
     const mutation =
@@ -162,7 +175,7 @@ export class AmazonClient {
           body: init.body === undefined ? undefined : JSON.stringify(init.body)
         });
       } catch (error) {
-        const retrySafe = this.retrySafe(operation);
+        const retrySafe = !mutation && this.retrySafe(operation);
         if (retrySafe && attempt < retries) {
           recordApiResult('spapi', operation.id, 'retry');
           await this.backoff(attempt);
@@ -208,7 +221,7 @@ export class AmazonClient {
         }
       );
 
-      if (response.status === 401 && !refreshed) {
+      if (response.status === 401 && !refreshed && attempt < retries) {
         recordApiResult('spapi', operation.id, 'retry');
         this.tokenManager.clear();
         refreshed = true;
@@ -254,7 +267,10 @@ export class AmazonClient {
 
       const throttled = response.status === 429;
       const serverError = response.status >= 500;
-      const retryable = throttled || (serverError && this.retrySafe(operation));
+      // Never replay writes after an uncertain server result. A 429 is a
+      // definitive rejection, but we still require a fresh owner-approved
+      // request instead of silently replaying a mutation.
+      const retryable = !mutation && (throttled || (serverError && this.retrySafe(operation)));
 
       if (!retryable || attempt === retries) {
         if (mutationKey && serverError) {
@@ -311,12 +327,7 @@ export class AmazonClient {
   }
 
   private retrySafe(operation: OperationDescriptor): boolean {
-    return (
-      operation.risk === 'read' ||
-      operation.method === 'GET' ||
-      operation.method === 'PUT' ||
-      operation.method === 'DELETE'
-    );
+    return operation.risk === 'read';
   }
 
   private limitSellerId():string {
