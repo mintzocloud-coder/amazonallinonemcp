@@ -229,6 +229,12 @@ in the encrypted Ads store.
 
 Configure one or more SQS sources in `NOTIFICATION_SQS_CONFIG_JSON`.
 
+Each SQS queue URL must be assigned to **one seller only**. SQS messages are
+consumed destructively; assigning one queue to multiple seller IDs can
+misattribute notifications across tenants. Startup rejects duplicate queue URLs,
+blank seller IDs and blank queue URLs. An empty source list disables polling
+without starting a busy loop.
+
 The SQS worker:
 
 1. receives an Amazon notification,
