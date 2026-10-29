@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 
-// Regression test: the remote server runs behind Caddy, which sets
-// X-Forwarded-For. Without `app.set('trust proxy', ...)` the MCP SDK's
-// OAuth rate limiter (express-rate-limit) throws
-// ERR_ERL_UNEXPECTED_X_FORWARDED_FOR on every OAuth request, breaking
-// authentication for ChatGPT and other remote clients.
+// Security regression: trusting forwarded IP headers on an internet-facing
+// listener lets direct clients spoof their IP and bypass OAuth rate limits.
+// Reverse-proxy trust must be explicit and environment-scoped.
 describe('remote server proxy trust',()=>{
-  it('sets trust proxy for the Express app behind Caddy',async()=>{
+  it('uses the validated per-deployment proxy hop count rather than trusting all requests',async()=>{
     const source=await readFile('src/remote/server.ts','utf8');
-    expect(source).toMatch(/app\.set\(\s*['"]trust proxy['"]\s*,/);
+    expect(source).toMatch(/app\.set\(\s*['"]trust proxy['"]\s*,\s*remoteTrustProxyHops\(env\)\s*\)/);
+    expect(source).not.toMatch(/app\.set\(\s*['"]trust proxy['"]\s*,\s*(?:true|1)\s*\)/);
   });
 });
