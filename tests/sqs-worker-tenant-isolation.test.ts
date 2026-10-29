@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DeleteMessageCommand, ReceiveMessageCommand } from '@aws-sdk/client-sqs';
+import { NotificationSqsWorker } from '../src/events/sqs-worker.js';
+import type { NotificationEventRecord, NotificationEventStore } from '../src/events/store.js';
+
+describe('SQS notification tenant isolation',()=>{
+  it('persists identical notification bodies independently for each seller',async()=>{
+    const raw=JSON.stringify({notificationType:'ORDER_CHANGE',payload:{orderId:'ORDER1'}});
+    const records=new Map<string,NotificationEventRecord>();
+    const store={
+      putIfAbsent:vi.fn(async(record:NotificationEventRecord)=>{
+        const existing=records.get(record.id);
+        if(existing)return {created:false,record:existing};
+        records.set(record.id,record);
+        return {created:true,record};
+      })
+    } as unknown as NotificationEventStore;
+    const send=vi.fn(async(command:ReceiveMessageCommand|DeleteMessageCommand)=>{
+      if(command instanceof ReceiveMessageCommand){
+        return {Messages:[{Body:raw,ReceiptHandle:'receipt',MessageId:'message'}]};
+      }
+      return {};
+    });
+    const worker=new NotificationSqsWorker(store,{
+      sources:[
+        {sellerId:'SELLER_A',queueUrl:'https://sqs.example.test/a'},
+        {sellerId:'SELLER_B',queueUrl:'https://sqs.example.test/b'}
+      ]
+    });
+    vi.spyOn(worker as any,'client').mockReturnValue({send});
+
+    expect(await worker.pollOnce()).toBe(2);
+    expect(records.size).toBe(2);
+    expect(new Set([...records.values()].map(r=>r.sellerId)))
+      .toEqual(new Set(['SELLER_A','SELLER_B']));
+    expect(send.mock.calls.filter(([cmd])=>cmd instanceof DeleteMessageCommand)).toHaveLength(2);
+  });
+
+  it('deduplicates a redelivery within the same seller',async()=>{
+    const raw=JSON.stringify({notificationType:'ORDER_CHANGE',payload:{orderId:'ORDER1'}});
+    const records=new Map<string,NotificationEventRecord>();
+    const store={
+      putIfAbsent:vi.fn(async(record:NotificationEventRecord)=>{
+        const existing=records.get(record.id);
+        if(existing)return {created:false,record:existing};
+        records.set(record.id,record);
+        return {created:true,record};
+      })
+    } as unknown as NotificationEventStore;
+    const send=vi.fn(async(command:ReceiveMessageCommand|DeleteMessageCommand)=>{
+      if(command instanceof ReceiveMessageCommand){
+        return {Messages:[{Body:raw,ReceiptHandle:'receipt',MessageId:'message'}]};
+      }
+      return {};
+    });
+    const worker=new NotificationSqsWorker(store,{
+      sources:[{sellerId:'SELLER_A',queueUrl:'https://sqs.example.test/a'}]
+    });
+    vi.spyOn(worker as any,'client').mockReturnValue({send});
+    await worker.pollOnce();
+    await worker.pollOnce();
+    expect(records.size).toBe(1);
+    expect(store.putIfAbsent).toHaveBeenCalledTimes(2);
+  });
+});
