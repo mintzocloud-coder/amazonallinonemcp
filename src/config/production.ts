@@ -66,6 +66,20 @@ export function remoteListenAddress(
   return { host, port };
 }
 
+/**
+ * Only trust X-Forwarded-* headers when the operator explicitly configures
+ * the number of trusted reverse-proxy hops. Direct clients must not be able
+ * to spoof their source IP to evade OAuth rate limiting.
+ */
+export function remoteTrustProxyHops(env: NodeJS.ProcessEnv): number {
+  const raw = env.MCP_TRUST_PROXY_HOPS;
+  if (raw === undefined || raw === '') return 0;
+  if (!/^(0|[1-9][0-9]?)$/.test(raw) || Number(raw) > 5) {
+    throw new Error('MCP_TRUST_PROXY_HOPS must be an integer from 0 to 5');
+  }
+  return Number(raw);
+}
+
 export function validateRemoteEnvironment(
   env:NodeJS.ProcessEnv
 ):RemoteConfigSummary {
@@ -80,6 +94,7 @@ export function validateRemoteEnvironment(
 
   // Catch Cloud Run's unsupported loopback bind before provisioning state.
   remoteListenAddress(env);
+  remoteTrustProxyHops(env);
 
   // Remote MCP may be reachable through a proxy even if it binds localhost.
   // Never allow boolean approved flags to replace one-time owner grants.
