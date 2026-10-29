@@ -22,6 +22,7 @@ describe('remote MCP HTTP session tenant isolation', () => {
   let otherClientToken: string;
   let otherFamilyToken: string;
   let noScopeToken: string;
+  let missingFamilyToken: string;
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'amazon-mcp-http-session-'));
@@ -43,6 +44,13 @@ describe('remote MCP HTTP session tenant isolation', () => {
     otherClientToken = (await issue('client-b', 'family-a')).accessToken;
     otherFamilyToken = (await issue('client-a', 'family-b')).accessToken;
     noScopeToken = (await issue('client-a', 'family-a', [])).accessToken;
+    // Simulate an older persisted OAuth bearer without familyId. This is
+    // intentionally malformed and must not create a random family on use.
+    missingFamilyToken = (await issue('legacy-client', 'legacy-family')).accessToken;
+    const legacyRecord = store.getAccess(missingFamilyToken);
+    if (!legacyRecord) throw new Error('Synthetic legacy token missing');
+    delete (legacyRecord as { familyId?: string }).familyId;
+    await store.updateAmazon(missingFamilyToken, amazon);
 
     serverEnv = {
       MCP_SERVER_URL: 'http://localhost:0/mcp',
@@ -135,6 +143,18 @@ describe('remote MCP HTTP session tenant isolation', () => {
       expect(response.status).toBe(400);
       expect(await response.text()).toBe('Invalid MCP session');
     }
+  });
+
+  it('fails closed for a bearer missing its stable seller family', async () => {
+    const response = await post(missingFamilyToken, {
+      jsonrpc: '2.0', id: 9, method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26', capabilities: {},
+        clientInfo: { name: 'legacy-family-test', version: '1.0.0' }
+      }
+    });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'session_family_missing_reauthorize' });
   });
 
   it('rejects a bearer without mcp:tools before accessing a session', async () => {
