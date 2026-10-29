@@ -64,6 +64,15 @@ export function validateRemoteEnvironment(
     );
   }
 
+  // Cloud Run instances have ephemeral filesystems. A file-backed OAuth/token
+  // store can disappear on restart or diverge across replicas. Fail closed
+  // rather than accepting an apparently healthy but non-durable deployment.
+  if(env.K_SERVICE && result.data.STATE_BACKEND!=='distributed'){
+    throw new Error(
+      'Cloud Run requires STATE_BACKEND=distributed; file state is not durable'
+    );
+  }
+
   if(result.data.STATE_BACKEND==='distributed'){
     const missing=[
       ['POSTGRES_URL',result.data.POSTGRES_URL],
