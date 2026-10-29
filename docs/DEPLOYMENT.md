@@ -139,10 +139,20 @@ Notification processors use PostgreSQL row locks with `SKIP LOCKED`, so a
 notification is claimed by only one replica. OAuth pending/code grants and
 refresh-token rotation are also consumed atomically across replicas.
 
-MCP Streamable HTTP transports remain process-local. When multiple replicas are
-behind a load balancer, enable session affinity using `Mcp-Session-Id`; shared
-persistence does not make an established transport session portable between
-replicas.
+MCP Streamable HTTP transports remain process-local. Shared PostgreSQL/Redis
+state does **not** make established transports portable between replicas.
+Cloud Run's native session affinity uses a **cookie**, not `Mcp-Session-Id`
+routing, and is explicitly best effort: scaling, capacity limits and instance
+termination can break affinity. A ChatGPT/MCP client must also preserve that
+cookie for affinity to help; do not assume it does. See Google's documentation:
+https://docs.cloud.google.com/run/docs/configuring/session-affinity
+
+**Cloud Run release gate:** Do not certify active-active Streamable HTTP sessions
+on cookie affinity alone. For an initial release, constrain the service to one
+active serving instance/revision and verify client reinitialization after a
+cold start, forced restart and revision rollout. For true multi-instance
+operation, implement and verify shared/routed MCP transport state or a tested
+routing/reinitialization design. Verify real client behavior before scaling.
 
 **Migration release gate:** Existing file-backed `seller-connections.enc` and
 `client-plans.json` records are NOT imported automatically. Do not switch a live
