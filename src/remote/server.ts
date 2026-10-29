@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
@@ -317,10 +317,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         return;
       }
       await adsOAuth.begin(sellerId,rawRegion as AdsRegion,res);
-    })().catch(error=>{
-      if(!res.headersSent)res.status(500).json({
-        error:error instanceof Error?error.message:String(error)
-      });
+    })().catch(()=>{
+      // Never reflect database/provider errors (which may contain tokens).
+      if(!res.headersSent)res.status(500).json({error:'internal_server_error'});
     });
   });
 
@@ -333,10 +332,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
       if(!sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
       await adsStore.unlinkSeller(sellerId);
       res.json({unlinked:true,sellerId});
-    })().catch(error=>{
-      if(!res.headersSent)res.status(500).json({
-        error:error instanceof Error?error.message:String(error)
-      });
+    })().catch(()=>{
+      // Never reflect database/provider errors (which may contain tokens).
+      if(!res.headersSent)res.status(500).json({error:'internal_server_error'});
     });
   });
 
@@ -370,10 +368,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         client,
         scopes:record.scopes
       },res);
-    })().catch(error=>{
-      if(!res.headersSent)res.status(500).json({
-        error:error instanceof Error?error.message:String(error)
-      });
+    })().catch(()=>{
+      // Never reflect database/provider errors (which may contain tokens).
+      if(!res.headersSent)res.status(500).json({error:'internal_server_error'});
     });
   });
 
@@ -470,10 +467,11 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
             await invoke();
           });
         });
-      })().catch(error=>{
+      })().catch(()=>{
+        // MCP clients must not receive raw storage, provider or approval errors.
         if(!res.headersSent)res.status(500).json({
           jsonrpc:'2.0',
-          error:{code:-32603,message:error instanceof Error?error.message:String(error)},
+          error:{code:-32603,message:'Internal server error'},
           id:null
         });
       });
@@ -662,6 +660,14 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     if(!transport){res.status(400).send('Invalid MCP session');return;}
     await transport.handleRequest(req,res);
   }));
+
+  // Express 5 forwards rejected async admin/OAuth handlers here. Its default
+  // development error page can include stack traces and credential-bearing
+  // exception messages, so always return a static error to HTTP clients.
+  app.use((error:unknown,_req:Request,res:Response,next:NextFunction)=>{
+    if(res.headersSent){next(error);return;}
+    res.status(500).json({error:'internal_server_error'});
+  });
 
   const httpServer=await new Promise<Server>((resolve,reject)=>{
     const server=app.listen(listen.port,listen.host);
