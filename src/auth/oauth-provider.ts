@@ -13,7 +13,7 @@ import type {
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type { AmazonOAuthStore, AmazonOAuthTokens, PendingOAuth } from './persistent-oauth-store.js';
-import type { SellerConnectionStore } from './seller-connections.js';
+import type { SellerConnectionRepository } from './seller-connections.js';
 
 export interface SellerCentralOAuthConfig {
   clientId:string;
@@ -35,7 +35,7 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
   constructor(
     private readonly config:SellerCentralOAuthConfig,
     store:AmazonOAuthStore,
-    private readonly connections?:SellerConnectionStore
+    private readonly connections?:SellerConnectionRepository
   ){
     this.clientsStore=store;
   }
