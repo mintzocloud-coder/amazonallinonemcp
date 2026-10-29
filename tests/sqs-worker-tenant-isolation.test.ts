@@ -62,6 +62,38 @@ describe('SQS notification tenant isolation',()=>{
     expect(records.size).toBe(1);
     expect(store.putIfAbsent).toHaveBeenCalledTimes(2);
   });
+  it('recovers from a transient SQS receive failure and continues polling other queues',async()=>{
+    const store={putIfAbsent:vi.fn()} as unknown as NotificationEventStore;
+    const worker=new NotificationSqsWorker(store,{
+      sources:[
+        {sellerId:'SELLER_A',queueUrl:'https://sqs.example.test/a'},
+        {sellerId:'SELLER_B',queueUrl:'https://sqs.example.test/b'}
+      ],
+      errorDelayMs:250
+    });
+    const send=vi.fn(async()=>{
+      if(send.mock.calls.length===1){
+        const error=new Error('temporary outage');
+        error.name='ServiceUnavailable';
+        throw error;
+      }
+      worker.stop();
+      return {Messages:[]};
+    });
+    vi.spyOn(worker as any,'client').mockReturnValue({send});
+    const log=vi.spyOn(console,'error').mockImplementation(()=>{});
+    try{
+      await expect(worker.run()).resolves.toBeUndefined();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(log).toHaveBeenCalledWith(
+        'Amazon notification SQS poll failed; retrying:',
+        'ServiceUnavailable'
+      );
+    }finally{
+      log.mockRestore();
+    }
+  });
+
   it('returns without spinning when no SQS sources are configured',async()=>{
     const store={putIfAbsent:vi.fn()} as unknown as NotificationEventStore;
     const worker=new NotificationSqsWorker(store,{sources:[]});
