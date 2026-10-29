@@ -301,7 +301,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   const auth=requireBearerAuth({
     verifier:provider,
-    requiredScopes:[],
+    // Every remote MCP call requires the scope advertised during OAuth.
+    // Empty-scope bearers must never inherit access to the entire tool set.
+    requiredScopes:['mcp:tools'],
     resourceMetadataUrl:getOAuthProtectedResourceMetadataUrl(mcpUrl)
   });
   app.get('/ads/link',auth,(req,res)=>{
