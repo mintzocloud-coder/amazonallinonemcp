@@ -162,7 +162,7 @@ UTC-day usage record, with counts and decryptability verified under a write
 freeze. Run `npm run migrate:tenant-state` with `MIGRATION_WRITE_FROZEN=YES`,
 `LEGACY_TOKEN_ENCRYPTION_KEY`, `POSTGRES_URL` and `STATE_KMS_KEY_ID` after
 backing up both source files and the old key. `MIGRATION_RESUME=YES` is only
-for an inspected partial import; never use it while application writes run. Keep the original encrypted backup and key for rollback. New installs
+for an inspected partial import; it now rejects any existing seller-family or client-plan row that differs from the legacy snapshot rather than overwriting a rotated token, primary selection or plan change. Daily usage counters remain monotonic (maximum of old and imported counts). Never use it while application writes run. Keep the original encrypted backup and key for rollback. New installs
 can start with empty distributed tenant state. A successful `/ready` response
 is not migration or production certification.
 
