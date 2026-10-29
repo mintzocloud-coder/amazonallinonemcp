@@ -71,8 +71,10 @@ describe('SQS notification tenant isolation',()=>{
       ],
       errorDelayMs:250
     });
+    let receiveCount=0;
     const send=vi.fn(async()=>{
-      if(send.mock.calls.length===1){
+      receiveCount++;
+      if(receiveCount===1){
         const error=new Error('temporary outage');
         error.name='ServiceUnavailable';
         throw error;
