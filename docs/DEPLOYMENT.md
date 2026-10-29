@@ -7,7 +7,9 @@ Remote mode intentionally fails closed unless all of the following are configure
 - HTTPS `MCP_SERVER_URL` (localhost is the only HTTP exception)
 - LWA client ID and secret
 - 32-byte `TOKEN_ENCRYPTION_KEY`
-- `APPROVAL_MODE=runtime`
+- `APPROVAL_MODE=runtime` (mandatory for every remote MCP deployment,
+  including localhost/reverse-proxy deployments; `ALLOW_LEGACY_APPROVAL=true`
+  cannot override it)
 - 32+ byte `OWNER_APPROVAL_SECRET`
 - 32+ character `OWNER_ADMIN_TOKEN`
 
