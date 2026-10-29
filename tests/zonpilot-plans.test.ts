@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -53,4 +53,62 @@ describe('ZonPilot client plans', () => {
   it('default daily limit constant is sane', () => {
     expect(FREE_TIER_DAILY_CALL_LIMIT).toBe(50);
   });
+  it('fails closed on corrupt or invalid persisted plans instead of grandfathering everyone', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'zonpilot-corrupt-'));
+    const path = join(dir, 'plans.json');
+    try {
+      await writeFile(path, '{broken JSON', 'utf8');
+      await expect(ClientPlanStore.open(path)).rejects.toThrow();
+      await writeFile(path, JSON.stringify({
+        plans: { client: { plan: 'unlimited', updatedAt: new Date().toISOString() } },
+        usage: {}
+      }));
+      await expect(ClientPlanStore.open(path)).rejects.toThrow(/Invalid client plan/);
+      await writeFile(path, JSON.stringify({
+        plans: {}, usage: { client: { day: '2026-10-29', count: -1 } }
+      }));
+      await expect(ClientPlanStore.open(path)).rejects.toThrow(/Invalid client plan usage/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back failed persistence and recovers without granting a plan change', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'zonpilot-recover-'));
+    const path = join(dir, 'plans.json');
+    try {
+      const store = await ClientPlanStore.open(path);
+      await store.setPlan('client', 'free');
+      await rm(path);
+      await mkdir(path); // rename of temporary file into a directory must fail
+      await expect(store.setPlan('client', 'paid')).rejects.toThrow();
+      expect(await store.getPlan('client')).toBe('free');
+      expect(store.listClients()[0]?.plan).toBe('free');
+      await rm(path, { recursive: true });
+      await store.setPlan('client', 'paid');
+      expect(await ClientPlanStore.open(path).then(s => s.getPlan('client'))).toBe('paid');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes concurrent budget reservations and persists the exact limit', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'zonpilot-concurrent-'));
+    const path = join(dir, 'plans.json');
+    try {
+      const store = await ClientPlanStore.open(path);
+      await store.noteRegistration('client');
+      const outcomes = await Promise.all(
+        Array.from({ length: 60 }, () => store.countCall('client', 25))
+      );
+      expect(outcomes.filter(x => x.allowed)).toHaveLength(25);
+      expect(outcomes.filter(x => !x.allowed)).toHaveLength(35);
+      const reopened = await ClientPlanStore.open(path);
+      expect((await reopened.countCall('client', 25)).allowed).toBe(false);
+      expect(await reopened.getPlan('client')).toBe('free');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
 });
