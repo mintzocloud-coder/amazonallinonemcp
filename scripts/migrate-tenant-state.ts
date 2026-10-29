@@ -133,6 +133,25 @@ async function main(): Promise<void> {
             JSON.stringify(destinationEnvelope.decrypt<SellerConnectionFamily>(row.rows[0].value)) !==
               JSON.stringify(family)) throw new Error('Connection migration verification failed');
       }
+      for (const [clientId, record] of Object.entries(plans.plans)) {
+        const row = await client.query<{ plan: ClientPlan; updated_at: Date }>(
+          'SELECT plan,updated_at FROM amazon_mcp_client_plans WHERE client_id=$1',
+          [clientId]
+        );
+        if (!row.rows[0] || row.rows[0].plan !== record.plan ||
+            row.rows[0].updated_at.getTime() !== new Date(record.updatedAt).getTime()) {
+          throw new Error('Client plan migration verification failed');
+        }
+      }
+      for (const [clientId, record] of Object.entries(plans.usage)) {
+        const row = await client.query<{ count: number }>(
+          'SELECT count FROM amazon_mcp_client_usage WHERE client_id=$1 AND day=$2',
+          [clientId, record.day]
+        );
+        if (!row.rows[0] || row.rows[0].count < record.count) {
+          throw new Error('Client usage migration verification failed');
+        }
+      }
       await client.query('COMMIT');
       process.stdout.write(
         `Migrated ${Object.keys(connections.families).length} families, ` +
