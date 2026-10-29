@@ -1,4 +1,5 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 /**
@@ -38,6 +39,34 @@ function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseSnapshot(raw: string): Snapshot {
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed) || !isRecord(parsed.plans) || !isRecord(parsed.usage)) {
+    throw new Error('Invalid client plan store snapshot');
+  }
+  for (const record of Object.values(parsed.plans)) {
+    if (!isRecord(record) ||
+        (record.plan !== 'free' && record.plan !== 'paid') ||
+        typeof record.updatedAt !== 'string' ||
+        !Number.isFinite(Date.parse(record.updatedAt))) {
+      throw new Error('Invalid client plan record');
+    }
+  }
+  for (const record of Object.values(parsed.usage)) {
+    if (!isRecord(record) ||
+        typeof record.day !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(record.day) ||
+        !Number.isSafeInteger(record.count) || (record.count as number) < 0) {
+      throw new Error('Invalid client plan usage record');
+    }
+  }
+  return parsed as unknown as Snapshot;
+}
+
 export class ClientPlanStore {
   private state: Snapshot = structuredClone(EMPTY);
   private writeChain: Promise<void> = Promise.resolve();
@@ -51,44 +80,74 @@ export class ClientPlanStore {
   }
 
   private async load(): Promise<void> {
+    let raw: string;
     try {
-      const raw = await readFile(this.filePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<Snapshot>;
-      this.state = {
-        plans: parsed.plans ?? {},
-        usage: parsed.usage ?? {}
-      };
-    } catch {
-      this.state = structuredClone(EMPTY);
+      raw = await readFile(this.filePath, 'utf8');
+    } catch (error) {
+      // A missing file is a new installation. A corrupt/unreadable existing
+      // file must stop startup, not silently grant every client 'paid'.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.state = structuredClone(EMPTY);
+        return;
+      }
+      throw error;
+    }
+    this.state = parseSnapshot(raw);
+  }
+
+  private async persist(next: Snapshot): Promise<void> {
+    await mkdir(dirname(this.filePath), { recursive: true });
+    const tempPath = this.filePath + '.' + randomUUID() + '.tmp';
+    try {
+      await writeFile(tempPath, JSON.stringify(next), { encoding: 'utf8', flag: 'wx' });
+      await rename(tempPath, this.filePath);
+    } finally {
+      await rm(tempPath, { force: true }).catch(() => undefined);
     }
   }
 
-  private flush(): Promise<void> {
-    // Same poisoned-chain guard as the oauth store: a failed write must
-    // never wedge later writes.
-    const write = async (): Promise<void> => {
-      await mkdir(dirname(this.filePath), { recursive: true });
-      await writeFile(this.filePath, JSON.stringify(this.state), 'utf8');
-    };
-    this.writeChain = this.writeChain.then(write, write);
-    return this.writeChain;
+  /**
+   * Serialize the full read-modify-write cycle. Publish new state only after
+   * the atomic file replacement succeeds; a failed write cannot consume a
+   * free-tier call, upgrade a plan or poison subsequent operations.
+   */
+  private mutate<T>(
+    apply: (next: Snapshot) => { result: T; changed: boolean }
+  ): Promise<T> {
+    const operation = this.writeChain.then(async () => {
+      const next = structuredClone(this.state);
+      const { result, changed } = apply(next);
+      if (changed) {
+        await this.persist(next);
+        this.state = next;
+      }
+      return result;
+    });
+    this.writeChain = operation.then(() => undefined, () => undefined);
+    return operation;
   }
 
   /** Plan for a client. Unknown clients (pre-plan era) default to 'paid'. */
   async getPlan(clientId: string): Promise<ClientPlan> {
+    await this.writeChain;
     return this.state.plans[clientId]?.plan ?? 'paid';
   }
 
   async setPlan(clientId: string, plan: ClientPlan): Promise<void> {
-    this.state.plans[clientId] = { plan, updatedAt: new Date().toISOString() };
-    await this.flush();
+    if (plan !== 'free' && plan !== 'paid') throw new Error('Invalid client plan');
+    await this.mutate(next => {
+      next.plans[clientId] = { plan, updatedAt: new Date().toISOString() };
+      return { result: undefined, changed: true };
+    });
   }
 
   /** Stamp a freshly registered client as 'free' (no-op if already set). */
   async noteRegistration(clientId: string): Promise<void> {
-    if (!this.state.plans[clientId]) {
-      await this.setPlan(clientId, 'free');
-    }
+    await this.mutate(next => {
+      if (next.plans[clientId]) return { result: undefined, changed: false };
+      next.plans[clientId] = { plan: 'free', updatedAt: new Date().toISOString() };
+      return { result: undefined, changed: true };
+    });
   }
 
   /**
@@ -99,18 +158,25 @@ export class ClientPlanStore {
     clientId: string,
     dailyLimit: number = FREE_TIER_DAILY_CALL_LIMIT
   ): Promise<{ allowed: boolean; remaining: number; limit: number }> {
-    const day = todayUtc();
-    const record = this.state.usage[clientId];
-    const current = record && record.day === day ? record.count : 0;
-    if (current >= dailyLimit) {
-      return { allowed: false, remaining: 0, limit: dailyLimit };
-    }
-    this.state.usage[clientId] = { day, count: current + 1 };
-    await this.flush();
-    return { allowed: true, remaining: dailyLimit - (current + 1), limit: dailyLimit };
+    return this.mutate(next => {
+      const day = todayUtc();
+      const record = next.usage[clientId];
+      const current = record && record.day === day ? record.count : 0;
+      if (current >= dailyLimit) {
+        return {
+          result: { allowed: false, remaining: 0, limit: dailyLimit },
+          changed: false
+        };
+      }
+      next.usage[clientId] = { day, count: current + 1 };
+      return {
+        result: { allowed: true, remaining: dailyLimit - current - 1, limit: dailyLimit },
+        changed: true
+      };
+    });
   }
 
-  /** Admin view: every known client and its plan (no secrets). */
+  /** Admin view: every known client and its committed plan (no secrets). */
   listClients(): Array<{ clientId: string; plan: ClientPlan; updatedAt: string }> {
     return Object.entries(this.state.plans).map(([clientId, record]) => ({
       clientId,
