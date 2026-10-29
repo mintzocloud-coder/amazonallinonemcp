@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AesGcmEnvelope } from '../src/security/encrypted-store.js';
@@ -143,6 +143,82 @@ describe('SellerConnectionStore', () => {
       });
       await expect(store.findFamilyBySellerId('SELLER_Z')).resolves.toBe('family-9');
       await expect(store.findFamilyBySellerId('NOPE')).resolves.toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back failed seller writes and recovers after filesystem repair', async () => {
+    const { dir, store, path } = await tempStore();
+    try {
+      await store.upsertConnection('family-1', {
+        sellerId: 'SELLER_A', refreshToken: 'original-token', marketplaceIds: []
+      });
+      // A directory at the target path forces the atomic rename to fail.
+      await rm(path);
+      await mkdir(path);
+      await expect(store.upsertConnection('family-1', {
+        sellerId: 'SELLER_B', refreshToken: 'not-persisted', marketplaceIds: []
+      })).rejects.toThrow();
+      expect((await store.getFamily('family-1')).connections.map(c => c.sellerId))
+        .toEqual(['SELLER_A']);
+
+      await expect(store.upsertConnection('family-1', {
+        sellerId: 'SELLER_A', refreshToken: 'failed-rotation', marketplaceIds: []
+      })).rejects.toThrow();
+      expect((await store.getFamily('family-1')).connections[0].refreshToken)
+        .toBe('original-token');
+
+      await rm(path, { recursive: true });
+      await store.upsertConnection('family-1', {
+        sellerId: 'SELLER_B', refreshToken: 'recovered-token', marketplaceIds: []
+      });
+      const reopened = await SellerConnectionStore.open(path, new AesGcmEnvelope(KEY));
+      expect((await reopened.getFamily('family-1')).connections.map(c => c.sellerId))
+        .toEqual(['SELLER_A', 'SELLER_B']);
+      expect((await reopened.getFamily('family-1')).connections[0].refreshToken)
+        .toBe('original-token');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not expose a failed primary change and can retry it', async () => {
+    const { dir, store, path } = await tempStore();
+    try {
+      await store.upsertConnection('family-1', {
+        sellerId: 'SELLER_A', refreshToken: 'a', marketplaceIds: []
+      });
+      await store.upsertConnection('family-1', {
+        sellerId: 'SELLER_B', refreshToken: 'b', marketplaceIds: []
+      });
+      await rm(path);
+      await mkdir(path);
+      await expect(store.setPrimary('family-1', 'SELLER_B')).rejects.toThrow();
+      expect((await store.getFamily('family-1')).connections.find(c => c.isPrimary)?.sellerId)
+        .toBe('SELLER_A');
+      await rm(path, { recursive: true });
+      await store.setPrimary('family-1', 'SELLER_B');
+      const reopened = await SellerConnectionStore.open(path, new AesGcmEnvelope(KEY));
+      expect((await reopened.getFamily('family-1')).connections.find(c => c.isPrimary)?.sellerId)
+        .toBe('SELLER_B');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes concurrent seller mutations without losing connections', async () => {
+    const { dir, store, path } = await tempStore();
+    try {
+      await Promise.all(['A', 'B', 'C', 'D'].map(sellerId =>
+        store.upsertConnection('family-1', {
+          sellerId, refreshToken: 'token-' + sellerId, marketplaceIds: []
+        })
+      ));
+      const reopened = await SellerConnectionStore.open(path, new AesGcmEnvelope(KEY));
+      const sellers = (await reopened.getFamily('family-1')).connections;
+      expect(sellers.map(c => c.sellerId)).toEqual(['A', 'B', 'C', 'D']);
+      expect(sellers.filter(c => c.isPrimary).map(c => c.sellerId)).toEqual(['A']);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
