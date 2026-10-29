@@ -68,6 +68,24 @@ describe('remote production configuration',()=>{
     }))).toThrow(/REDIS_URL/);
   });
 
+  it('rejects file-backed state on Cloud Run even with an encryption key',()=>{
+    expect(()=>validateRemoteEnvironment(env({
+      K_SERVICE:'amazon-mcp',
+      STATE_BACKEND:'file'
+    }))).toThrow(/Cloud Run requires STATE_BACKEND=distributed/);
+  });
+
+  it('allows Cloud Run only with configured shared state',()=>{
+    expect(validateRemoteEnvironment(env({
+      K_SERVICE:'amazon-mcp',
+      STATE_BACKEND:'distributed',
+      TOKEN_ENCRYPTION_KEY:undefined,
+      POSTGRES_URL:'postgresql://user:pass@db.example.test/amazonmcp',
+      REDIS_URL:'redis://redis.example.test:6379',
+      STATE_KMS_KEY_ID:'arn:aws:kms:us-east-1:123456789012:key/test'
+    })).toMatchObject({stateBackend:'distributed'});
+  });
+
   it('requires Ads client ID and secret as a pair',()=>{
     expect(()=>validateRemoteEnvironment(env({
       ADS_LWA_CLIENT_ID:'ads-client'
