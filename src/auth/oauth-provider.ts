@@ -75,11 +75,28 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
     refreshToken:string,
     scopes?:string[]
   ):Promise<OAuthTokens>{
+    // OAuth refresh may retain or narrow the original grant, never expand it.
+    // Preflight before consuming the single-use refresh token so an invalid
+    // scope request cannot revoke an otherwise valid session.
+    if(scopes!==undefined){
+      const current=await this.clientsStore.getRefresh(refreshToken);
+      if(!current||current.clientId!==client.client_id){
+        throw new InvalidGrantError('Invalid refresh token');
+      }
+      if(scopes.some(scope=>!current.scopes.includes(scope))){
+        throw new InvalidGrantError('Requested scopes exceed the original grant');
+      }
+    }
     const r=await this.clientsStore.takeRefresh(
       refreshToken,
       client.client_id
     );
     if(!r)throw new InvalidGrantError('Invalid refresh token');
+    // Check the atomically consumed record as well: another actor must not
+    // be able to change the grant between the preflight and the rotation.
+    if(scopes!==undefined&&scopes.some(scope=>!r.scopes.includes(scope))){
+      throw new InvalidGrantError('Requested scopes exceed the original grant');
+    }
     // Keep the whole bearer lineage on one stable session family id. For
     // bearer lineages issued before multi-seller support, recover the family
     // via the seller connection list only when the seller is attached to
