@@ -14,6 +14,7 @@ import { startRemoteServer } from '../src/remote/server.js';
 describe('remote MCP HTTP session tenant isolation', () => {
   let directory: string;
   let server: Server;
+  let serverEnv: NodeJS.ProcessEnv;
   let baseUrl: string;
   let sessionId: string;
   let ownerToken: string;
@@ -43,7 +44,7 @@ describe('remote MCP HTTP session tenant isolation', () => {
     otherFamilyToken = (await issue('client-a', 'family-b')).accessToken;
     noScopeToken = (await issue('client-a', 'family-a', [])).accessToken;
 
-    server = await startRemoteServer({
+    serverEnv = {
       MCP_SERVER_URL: 'http://localhost:0/mcp',
       MCP_HTTP_HOST: '127.0.0.1',
       MCP_HTTP_PORT: '0',
@@ -59,7 +60,8 @@ describe('remote MCP HTTP session tenant isolation', () => {
       CLIENT_PLAN_STORE_PATH: join(directory, 'plans.json'),
       NOTIFICATION_EVENT_STORE_PATH: join(directory, 'events.json'),
       APPROVAL_REPLAY_PATH: join(directory, 'replay.json')
-    });
+    };
+    server = await startRemoteServer(serverEnv);
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('HTTP listener not available');
     baseUrl = `http://127.0.0.1:${address.port}`;
@@ -140,4 +142,38 @@ describe('remote MCP HTTP session tenant isolation', () => {
     expect(response.status).toBe(403);
     await response.body?.cancel();
   });
+
+  it('invalidates prior transport sessions after a listener restart and permits reinitialization', async () => {
+    const staleSessionId = sessionId;
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    server = await startRemoteServer(serverEnv);
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Restarted listener unavailable');
+    baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const stale = await ping(ownerToken, staleSessionId);
+    expect(stale.status).toBe(400);
+    expect((await stale.json()).error.message).toBe('Missing or invalid MCP session');
+
+    const initialized = await post(ownerToken, {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'restart-test', version: '1.0.0' }
+      }
+    });
+    expect(initialized.status).toBe(200);
+    const freshSessionId = initialized.headers.get('mcp-session-id') ?? '';
+    expect(freshSessionId).not.toBe('');
+    expect(freshSessionId).not.toBe(staleSessionId);
+    await initialized.body?.cancel();
+
+    const freshPing = await ping(ownerToken, freshSessionId);
+    expect(freshPing.status).toBe(200);
+    await freshPing.body?.cancel();
+    sessionId = freshSessionId;
+  }, 60_000);
 });
