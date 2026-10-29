@@ -25,7 +25,7 @@ import { AdsSessionStore } from '../ads/store.js';
 import { AdsOAuthController } from '../ads/oauth.js';
 import { withAdsSession, type AdsRegion } from '../ads/context.js';
 import { AesGcmEnvelope } from '../security/encrypted-store.js';
-import { validateRemoteEnvironment } from '../config/production.js';
+import { remoteListenAddress, validateRemoteEnvironment } from '../config/production.js';
 import { metrics } from '../observability/metrics.js';
 import { FileEventStore } from '../events/store.js';
 import { ClientPlanStore, FREE_TIER_DAILY_CALL_LIMIT, type ClientPlan } from './client-plans.js';
@@ -104,6 +104,7 @@ async function enrichAmazonTokens(
 
 export async function startRemoteServer(env=process.env):Promise<Server> {
   const configSummary=validateRemoteEnvironment(env);
+  const listen=remoteListenAddress(env);
   // Each listener owns its transports; a restart must never inherit old session IDs.
   const transports=new Map<string,{transport:StreamableHTTPServerTransport;ownerKey:string}>();
   const distributed=await initializeDistributedState(env);
@@ -221,7 +222,7 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
   );
 
   const app=createMcpExpressApp({
-    host:env.MCP_HTTP_HOST || '127.0.0.1',
+    host:listen.host,
     allowedHosts:[
       publicUrl.hostname,
       'localhost',
@@ -664,10 +665,8 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     await transport.handleRequest(req,res);
   }));
 
-  const port=Number(env.MCP_HTTP_PORT || 3000);
-  const host=env.MCP_HTTP_HOST || '127.0.0.1';
   const httpServer=await new Promise<Server>((resolve,reject)=>{
-    const server=app.listen(port,host);
+    const server=app.listen(listen.port,listen.host);
     server.once('listening',()=>resolve(server));
     server.once('error',reject);
   });
