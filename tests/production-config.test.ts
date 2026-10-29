@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateRemoteEnvironment } from '../src/config/production.js';
+import { remoteListenAddress, validateRemoteEnvironment } from '../src/config/production.js';
 
 function env(overrides:Record<string,string|undefined>={}):NodeJS.ProcessEnv {
   return {
@@ -15,6 +15,26 @@ function env(overrides:Record<string,string|undefined>={}):NodeJS.ProcessEnv {
 }
 
 describe('remote production configuration',()=>{
+  it('keeps local listener defaults and explicit overrides',()=>{
+    expect(remoteListenAddress(env())).toEqual({host:'127.0.0.1',port:3000});
+    expect(remoteListenAddress(env({MCP_HTTP_HOST:'0.0.0.0',MCP_HTTP_PORT:'4000'})))
+      .toEqual({host:'0.0.0.0',port:4000});
+  });
+
+  it('binds Cloud Run to all interfaces and honors the injected PORT',()=>{
+    const cloudEnv=env({K_SERVICE:'amazon-mcp',PORT:'8080',MCP_HTTP_PORT:'3000'});
+    expect(remoteListenAddress(cloudEnv)).toEqual({host:'0.0.0.0',port:8080});
+    expect(remoteListenAddress(env({K_SERVICE:'amazon-mcp'})))
+      .toEqual({host:'0.0.0.0',port:8080});
+  });
+
+  it('rejects loopback Cloud Run bind and invalid ports',()=>{
+    expect(()=>validateRemoteEnvironment(env({
+      K_SERVICE:'amazon-mcp',MCP_HTTP_HOST:'127.0.0.1'
+    }))).toThrow(/non-loopback/);
+    expect(()=>remoteListenAddress(env({MCP_HTTP_PORT:'65536'}))).toThrow(/listen port/);
+  });
+
   it('accepts the secure production baseline',()=>{
     expect(validateRemoteEnvironment(env())).toMatchObject({
       approvalMode:'runtime',
