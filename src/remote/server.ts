@@ -423,7 +423,14 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         // connected accounts (hard-validated against the connection list);
         // otherwise the primary connection wins, falling back to the
         // bearer-bound seller for lineages that predate multi-seller support.
-        const familyId=record.familyId??randomUUID();
+        // Old/corrupt OAuth records may lack a family ID. Never mint a new
+        // random family per request: doing so creates orphaned encrypted seller
+        // rows and makes account selection unstable. Require reauthorization.
+        if(!record.familyId){
+          res.status(401).json({error:'session_family_missing_reauthorize'});
+          return;
+        }
+        const familyId=record.familyId;
         await ensureFamilyConnection(sellerConnections,familyId,record.amazon);
         const family=await sellerConnections.getFamily(familyId);
         const selected=selectSellerConnection(family.connections,meta.sellerId);
