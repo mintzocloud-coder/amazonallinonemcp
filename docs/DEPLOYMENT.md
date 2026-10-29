@@ -147,7 +147,10 @@ replicas.
 installation to distributed mode until a separately reviewed, idempotent
 migration has copied every family, primary selection, refresh token, plan and
 UTC-day usage record, with counts and decryptability verified under a write
-freeze. Keep the original encrypted backup and key for rollback. New installs
+freeze. Run `npm run migrate:tenant-state` with `MIGRATION_WRITE_FROZEN=YES`,
+`LEGACY_TOKEN_ENCRYPTION_KEY`, `POSTGRES_URL` and `STATE_KMS_KEY_ID` after
+backing up both source files and the old key. `MIGRATION_RESUME=YES` is only
+for an inspected partial import; never use it while application writes run. Keep the original encrypted backup and key for rollback. New installs
 can start with empty distributed tenant state. A successful `/ready` response
 is not migration or production certification.
 
