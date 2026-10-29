@@ -58,15 +58,19 @@ export class ActionRunner {
       }
 
       if (args.idempotencyKey) await this.idempotency.set(args.idempotencyKey, result);
-      await this.audit.append({
-        actionId,
-        operationId: args.operation.id,
-        sellerId: args.sellerId,
-        marketplaceId: args.marketplaceId,
-        risk: args.operation.risk,
-        status: 'verified',
-        at: new Date().toISOString()
-      });
+      // An accepted/executed mutation is not necessarily verified. Only
+      // record authoritative postcondition evidence when a verifier ran.
+      if (args.verify) {
+        await this.audit.append({
+          actionId,
+          operationId: args.operation.id,
+          sellerId: args.sellerId,
+          marketplaceId: args.marketplaceId,
+          risk: args.operation.risk,
+          status: 'verified',
+          at: new Date().toISOString()
+        });
+      }
       return result;
     } catch (error) {
       await this.audit.append({
