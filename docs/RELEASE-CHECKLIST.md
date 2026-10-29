@@ -109,6 +109,8 @@ Remaining:
       seller connections/client plans (PR #17; PostgreSQL integration CI only)
 - [ ] Rehearse full legacy file-state migration (OAuth, Ads, jobs, events,
       seller families, plans and usage), backup restore and rollback
+- [x] Reject Cloud Run startup with ephemeral file-backed tenant state;
+      require `STATE_BACKEND=distributed` (configuration regression tests)
 - [ ] Verify Cloud Run KMS/IAM, persistent state, cold-start/restart behavior
       and real MCP client session reinitialization
 - [ ] Verify multi-instance MCP session routing; Cloud Run cookie affinity is

@@ -175,8 +175,9 @@ Recommended rollout order:
 4. Set `STATE_BACKEND=distributed` plus the three required backend variables.
 5. Start one replica and verify `/ready`, OAuth, Ads linkage, seller connections,
    client plans, free-tier call accounting, jobs and notifications.
-6. Run two-replica and restart tests against the deployment environment; enable
-   session affinity on `Mcp-Session-Id` before adding replicas.
+6. Run restart/reinitialization tests against the deployment environment.
+   Do not add replicas until real-client multi-instance routing is certified;
+   Cloud Run cannot route by `Mcp-Session-Id` and cookie affinity is best effort.
 7. Keep write traffic gated by one-time owner approvals, and verify rollback
    before declaring a production release.
 
