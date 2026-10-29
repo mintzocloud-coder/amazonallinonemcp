@@ -158,7 +158,7 @@ export class ClientPlanStore {
     clientId: string,
     dailyLimit: number = FREE_TIER_DAILY_CALL_LIMIT
   ): Promise<{ allowed: boolean; remaining: number; limit: number }> {
-    return this.mutate(next => {
+    return this.mutate<{ allowed: boolean; remaining: number; limit: number }>(next => {
       const day = todayUtc();
       const record = next.usage[clientId];
       const current = record && record.day === day ? record.count : 0;
