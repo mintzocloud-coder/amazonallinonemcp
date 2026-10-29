@@ -147,6 +147,13 @@ termination can break affinity. A ChatGPT/MCP client must also preserve that
 cookie for affinity to help; do not assume it does. See Google's documentation:
 https://docs.cloud.google.com/run/docs/configuring/session-affinity
 
+**Cloud Run listener:** Cloud Run injects `PORT` (typically 8080) and the
+container must listen on `0.0.0.0`, not `127.0.0.1`. When `K_SERVICE` is set,
+the server defaults to `0.0.0.0` and prioritizes the injected `PORT` over
+`MCP_HTTP_PORT`; an explicit loopback `MCP_HTTP_HOST` fails configuration
+validation. Confirm the deployed revision listens on the configured container
+port before running OAuth and MCP E2E checks.
+
 **Cloud Run release gate:** Do not certify active-active Streamable HTTP sessions
 on cookie affinity alone. For an initial release, constrain the service to one
 active serving instance/revision and verify client reinitialization after a
