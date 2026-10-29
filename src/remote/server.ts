@@ -34,6 +34,7 @@ import { NotificationProcessor } from '../events/processor.js';
 import { NotificationProcessorRunner } from '../events/runner.js';
 import { createNotificationWebhookHandler } from '../events/webhook-handler.js';
 import { initializeDistributedState, closeDistributedState } from '../distributed/state.js';
+import { PostgresSellerConnectionStore, PostgresClientPlanStore } from '../distributed/tenant-state.js';
 import { ownedSessionTransport, sessionOwnerKey } from './session-owner.js';
 
 const transports=new Map<string,{transport:StreamableHTTPServerTransport;ownerKey:string}>();
@@ -124,23 +125,20 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
   // ZonPilot freemium plans, keyed by OAuth client_id. Clients registered
   // before plans existed are grandfathered as 'paid' (see ClientPlanStore);
   // every NEW registration is stamped 'free' via the wrapper below.
-  const plans=await ClientPlanStore.open(
-    env.CLIENT_PLAN_STORE_PATH || '.data/client-plans.json'
-  );
+  const plans=distributed
+    ? new PostgresClientPlanStore(distributed.pool)
+    : await ClientPlanStore.open(env.CLIENT_PLAN_STORE_PATH || '.data/client-plans.json');
   const baseRegisterClient=store.registerClient.bind(store);
   store.registerClient=async(client)=>{
-    const registered=await baseRegisterClient(client);
-    await plans.noteRegistration(registered.client_id);
-    return registered;
+    // Stamp the free plan before registration: if persistence fails, do not
+    // create a grandfathered/unmetered OAuth client by accident.
+    await plans.noteRegistration(client.client_id);
+    return baseRegisterClient(client);
   };
-  // Seller connections are keyed by session family id. File-backed in both
-  // modes (see docs/ARCHITECTURE.md); the envelope keeps refresh tokens
-  // encrypted at rest.
+  // Distributed mode must never write tenant state to ephemeral container files.
+  // The PostgreSQL store encrypts each family and locks it during mutations.
   const sellerConnections=distributed
-    ? await SellerConnectionStore.open(
-        env.SELLER_CONNECTIONS_PATH || '.data/seller-connections.enc',
-        distributed.envelope
-      )
+    ? new PostgresSellerConnectionStore(distributed.pool,distributed.envelope)
     : await SellerConnectionStore.open(
         env.SELLER_CONNECTIONS_PATH || '.data/seller-connections.enc',
         new AesGcmEnvelope(key!)
@@ -523,9 +521,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     return true;
   };
 
-  app.get('/admin/clients',(req,res)=>{
+  app.get('/admin/clients',async(req,res)=>{
     if(!requireAdmin(req,res))return;
-    res.status(200).json({clients:plans.listClients()});
+    res.status(200).json({clients:await plans.listClients()});
   });
 
   app.post('/admin/clients/:clientId/plan',async(req,res)=>{
