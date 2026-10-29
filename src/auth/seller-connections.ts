@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { AesGcmEnvelope } from '../security/encrypted-store.js';
 import type { AmazonOAuthTokens } from './persistent-oauth-store.js';
@@ -126,66 +127,67 @@ export class SellerConnectionStore {
   }
 
   async getFamily(familyId: string): Promise<SellerConnectionFamily> {
+    await this.writeChain;
     const family = this.state.families[familyId];
     return { connections: (family?.connections ?? []).map(c => ({ ...c })) };
   }
 
   async upsertConnection(familyId: string, input: UpsertConnectionInput): Promise<SellerConnection> {
-    const now = Date.now();
-    let family = this.state.families[familyId];
-    if (!family) {
-      family = { connections: [] };
-      this.state.families[familyId] = family;
-    }
-    const existing = family.connections.find(c => c.sellerId === input.sellerId);
-    if (existing) {
-      existing.refreshToken = input.refreshToken;
-      existing.marketplaceIds = [...input.marketplaceIds];
-      existing.label = sanitizeLabel(input.label ?? existing.label, input.sellerId);
-      existing.lastUsedAt = now;
-      await this.flush();
-      return { ...existing };
-    }
-    const connection: SellerConnection = {
-      sellerId: input.sellerId,
-      label: sanitizeLabel(input.label, input.sellerId),
-      marketplaceIds: [...input.marketplaceIds],
-      refreshToken: input.refreshToken,
-      // The first connection in a family becomes the primary account.
-      isPrimary: family.connections.length === 0,
-      connectedAt: now,
-      lastUsedAt: now
-    };
-    family.connections.push(connection);
-    await this.flush();
-    return { ...connection };
+    return this.mutate(() => {
+      const now = Date.now();
+      let family = this.state.families[familyId];
+      if (!family) {
+        family = { connections: [] };
+        this.state.families[familyId] = family;
+      }
+      const existing = family.connections.find(c => c.sellerId === input.sellerId);
+      if (existing) {
+        existing.refreshToken = input.refreshToken;
+        existing.marketplaceIds = [...input.marketplaceIds];
+        existing.label = sanitizeLabel(input.label ?? existing.label, input.sellerId);
+        existing.lastUsedAt = now;
+        return { ...existing, marketplaceIds: [...existing.marketplaceIds] };
+      }
+      const connection: SellerConnection = {
+        sellerId: input.sellerId,
+        label: sanitizeLabel(input.label, input.sellerId),
+        marketplaceIds: [...input.marketplaceIds],
+        refreshToken: input.refreshToken,
+        isPrimary: family.connections.length === 0,
+        connectedAt: now,
+        lastUsedAt: now
+      };
+      family.connections.push(connection);
+      return { ...connection, marketplaceIds: [...connection.marketplaceIds] };
+    });
   }
 
   async setPrimary(familyId: string, sellerId: string): Promise<SellerConnection[]> {
-    const family = this.state.families[familyId];
-    const connections = family?.connections ?? [];
-    const target = connections.find(c => c.sellerId === sellerId);
-    if (!target) {
-      const valid = connections.map(c => c.sellerId);
-      throw new Error(
-        `Unknown sellerId "${sellerId}" for this login. ` +
-        (valid.length
-          ? `Connected sellers: ${valid.join(', ')}.`
-          : 'No seller accounts are connected yet.')
-      );
-    }
-    for (const c of connections) c.isPrimary = c === target;
-    await this.flush();
-    return connections.map(c => ({ ...c }));
+    return this.mutate(() => {
+      const family = this.state.families[familyId];
+      const connections = family?.connections ?? [];
+      const target = connections.find(c => c.sellerId === sellerId);
+      if (!target) {
+        const valid = connections.map(c => c.sellerId);
+        throw new Error(
+          `Unknown sellerId "${sellerId}" for this login. ` +
+          (valid.length
+            ? `Connected sellers: ${valid.join(', ')}.`
+            : 'No seller accounts are connected yet.')
+        );
+      }
+      for (const c of connections) c.isPrimary = c === target;
+      return connections.map(c => ({ ...c, marketplaceIds: [...c.marketplaceIds] }));
+    });
   }
 
   async touchLastUsed(familyId: string, sellerId: string): Promise<void> {
-    const connection = this.state.families[familyId]?.connections.find(
-      c => c.sellerId === sellerId
-    );
-    if (!connection) return;
-    connection.lastUsedAt = Date.now();
-    await this.flush();
+    await this.mutate(() => {
+      const connection = this.state.families[familyId]?.connections.find(
+        c => c.sellerId === sellerId
+      );
+      if (connection) connection.lastUsedAt = Date.now();
+    });
   }
 
   /**
@@ -208,6 +210,7 @@ export class SellerConnectionStore {
    * other login's family.
    */
   async findFamiliesBySellerId(sellerId: string): Promise<string[]> {
+    await this.writeChain;
     const matches: string[] = [];
     for (const [familyId, family] of Object.entries(this.state.families)) {
       if (family.connections.some(c => c.sellerId === sellerId)) matches.push(familyId);
@@ -224,14 +227,38 @@ export class SellerConnectionStore {
     }
   }
 
-  private flush(): Promise<void> {
-    this.writeChain = this.writeChain.then(async () => {
-      await mkdir(dirname(this.filePath), { recursive: true });
-      const temp = `${this.filePath}.tmp`;
-      await writeFile(temp, this.envelope.encrypt(this.state), { encoding: 'utf8', mode: 0o600 });
-      await rename(temp, this.filePath);
+  /**
+   * Serialize the entire mutation, not only the disk write. A failed write
+   * must not leave an uncommitted seller token or primary-account change
+   * visible to the next request. Later mutations can retry after recovery.
+   */
+  private mutate<T>(update: () => T): Promise<T> {
+    const attempt = this.writeChain.then(async () => {
+      const previous = structuredClone(this.state);
+      try {
+        const result = update();
+        await this.persist();
+        return result;
+      } catch (error) {
+        this.state = previous;
+        throw error;
+      }
     });
-    return this.writeChain;
+    this.writeChain = attempt.then(() => undefined, () => undefined);
+    return attempt;
+  }
+
+  private async persist(): Promise<void> {
+    await mkdir(dirname(this.filePath), { recursive: true });
+    const temp = `${this.filePath}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temp, this.envelope.encrypt(this.state), {
+        encoding: 'utf8', mode: 0o600
+      });
+      await rename(temp, this.filePath);
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined);
+    }
   }
 }
 
