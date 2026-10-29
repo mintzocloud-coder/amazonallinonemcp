@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
@@ -72,7 +72,7 @@ describe('remote MCP HTTP session tenant isolation', () => {
       OAUTH_STORE_PATH: oauthPath,
       SELLER_CONNECTIONS_PATH: join(directory, 'seller-connections.enc'),
       ADS_STORE_PATH: join(directory, 'ads.enc'),
-      CLIENT_PLAN_STORE_PATH: join(directory, 'plans.json'),
+      CLIENT_PLAN_STORE_PATH: join(directory, 'plans-dir', 'plans.json'),
       NOTIFICATION_EVENT_STORE_PATH: join(directory, 'events.json'),
       APPROVAL_REPLAY_PATH: join(directory, 'replay.json')
     };
@@ -235,5 +235,26 @@ describe('remote MCP HTTP session tenant isolation', () => {
     });
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'internal_server_error' });
+  });
+
+  it('redacts unexpected asynchronous admin storage failures', async () => {
+    // Replace the isolated plan directory with a regular file so a plan
+    // update fails with ENOTDIR. Express must not emit its default stack page.
+    const planDir = join(directory, 'plans-dir');
+    await rm(planDir, { recursive: true, force: true });
+    await writeFile(planDir, 'blocked-plan-directory');
+    const response = await fetch(`${baseUrl}/admin/clients/client-a/plan`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer test-admin-token-0123456789abcdef',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ plan: 'free' })
+    });
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual({ error: 'internal_server_error' });
+    expect(body).not.toContain('ENOTDIR');
+    expect(body).not.toContain(planDir);
   });
 });
