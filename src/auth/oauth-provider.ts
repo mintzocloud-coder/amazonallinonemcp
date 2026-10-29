@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import { fetchWithTimeout, LWA_REQUEST_TIMEOUT_MS } from '../core/fetch-timeout.js';
 import type { AmazonRegion } from '../core/types.js';
 import type {
   OAuthClientInformationFull,
@@ -297,11 +298,11 @@ export class SellerCentralOAuthProvider implements OAuthServerProvider {
       client_id:this.config.clientId,
       client_secret:this.config.clientSecret
     });
-    const response=await fetch('https://api.amazon.com/auth/o2/token',{
+    const response=await fetchWithTimeout('https://api.amazon.com/auth/o2/token',{
       method:'POST',
       headers:{'content-type':'application/x-www-form-urlencoded'},
       body
-    });
+    },LWA_REQUEST_TIMEOUT_MS);
     if(!response.ok)throw new Error(`Amazon OAuth exchange failed: ${response.status}`);
     const data=await response.json() as {
       access_token:string;refresh_token?:string;expires_in:number;token_type:string;scope?:string;

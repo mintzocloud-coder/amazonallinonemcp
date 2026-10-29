@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { AdsProfile, AdsRegion, AdsSession } from './context.js';
 import type { AdsStore } from './store.js';
 import { ADS_API_ENDPOINTS } from './client.js';
+import { fetchWithTimeout, LWA_REQUEST_TIMEOUT_MS, ADS_REQUEST_TIMEOUT_MS } from '../core/fetch-timeout.js';
 
 export interface AdsOAuthConfig {
   clientId: string;
@@ -85,7 +86,7 @@ export class AdsOAuthController {
   private async exchangeCode(
     code: string
   ): Promise<{ accessToken: string; refreshToken: string }> {
-    const response = await fetch('https://api.amazon.com/auth/o2/token', {
+    const response = await fetchWithTimeout('https://api.amazon.com/auth/o2/token', {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded'
@@ -97,7 +98,7 @@ export class AdsOAuthController {
         client_id: this.config.clientId,
         client_secret: this.config.clientSecret
       })
-    });
+    }, LWA_REQUEST_TIMEOUT_MS);
 
     if (!response.ok) {
       throw new Error(
@@ -124,14 +125,15 @@ export class AdsOAuthController {
     accessToken: string,
     region: AdsRegion
   ): Promise<AdsProfile[]> {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       new URL('/v2/profiles', ADS_API_ENDPOINTS[region]),
       {
         headers: {
           authorization: `Bearer ${accessToken}`,
           'amazon-advertising-api-clientid': this.config.clientId
         }
-      }
+      },
+      ADS_REQUEST_TIMEOUT_MS
     );
 
     if (!response.ok) {
