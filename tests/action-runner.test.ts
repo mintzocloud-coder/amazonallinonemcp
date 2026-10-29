@@ -39,4 +39,50 @@ describe('ActionRunner',()=>{
     expect(calls).toBe(1);
     expect(audit.records.some(r=>r.status==='verified')).toBe(true);
   });
+
+  it('does not claim verified status for a write with no postcondition verifier',async()=>{
+    const audit=new MemoryAuditStore();
+    const runner=new ActionRunner(audit,new MemoryIdempotencyStore());
+    const result=await withApprovalGrant({
+      approvalId:'test-unverified',
+      toolName:'test_write',
+      sellerId:'S1',
+      scopeId:'M1',
+      expiresAt:Math.floor(Date.now()/1000)+60
+    },()=>runner.run({
+      operation:{
+        id:'test.write',method:'POST',path:'/x',risk:'reversible-write',
+        defaultRatePerSecond:1,defaultBurst:1
+      },
+      sellerId:'S1',
+      marketplaceId:'M1',
+      request:{x:1},
+      execute:async()=>({accepted:true})
+    }));
+    expect(result).toEqual({accepted:true});
+    expect(audit.records.map(record=>record.status)).toEqual(['planned','executed']);
+  });
+
+  it('records failed, not verified, when postcondition verification fails',async()=>{
+    const audit=new MemoryAuditStore();
+    const runner=new ActionRunner(audit,new MemoryIdempotencyStore());
+    await expect(withApprovalGrant({
+      approvalId:'test-failed',
+      toolName:'test_write',
+      sellerId:'S1',
+      scopeId:'M1',
+      expiresAt:Math.floor(Date.now()/1000)+60
+    },()=>runner.run({
+      operation:{
+        id:'test.write',method:'POST',path:'/x',risk:'reversible-write',
+        defaultRatePerSecond:1,defaultBurst:1
+      },
+      sellerId:'S1',
+      marketplaceId:'M1',
+      request:{x:1},
+      execute:async()=>({accepted:true}),
+      verify:async()=>false
+    }))).rejects.toThrow(/Postcondition verification failed/);
+    expect(audit.records.map(record=>record.status)).toEqual(['planned','executed','failed']);
+  });
 });
