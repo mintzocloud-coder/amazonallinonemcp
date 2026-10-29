@@ -89,7 +89,9 @@ export class NotificationSqsWorker {
       }
       if(!event.notificationType||typeof event.notificationType!=='string')continue;
 
-      const id=eventFingerprint(raw);
+      // A shared event store keys records globally by ID. Identical payloads
+      // from different sellers must never suppress each other's notifications.
+      const id=eventFingerprint(JSON.stringify([source.sellerId,raw]));
       const now=new Date().toISOString();
       const record:NotificationEventRecord={
         id,
