@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remoteListenAddress, validateRemoteEnvironment } from '../src/config/production.js';
+import { remoteListenAddress, remoteTrustProxyHops, validateRemoteEnvironment } from '../src/config/production.js';
 
 function env(overrides:Record<string,string|undefined>={}):NodeJS.ProcessEnv {
   return {
@@ -15,6 +15,20 @@ function env(overrides:Record<string,string|undefined>={}):NodeJS.ProcessEnv {
 }
 
 describe('remote production configuration',()=>{
+  it('does not trust spoofable forwarded IP headers on direct connections by default',()=>{
+    expect(remoteTrustProxyHops(env())).toBe(0);
+    expect(remoteTrustProxyHops(env({MCP_TRUST_PROXY_HOPS:'0'}))).toBe(0);
+  });
+
+  it('allows explicit trusted reverse-proxy hops and rejects unsafe values',()=>{
+    expect(remoteTrustProxyHops(env({MCP_TRUST_PROXY_HOPS:'1'}))).toBe(1);
+    expect(remoteTrustProxyHops(env({MCP_TRUST_PROXY_HOPS:'2'}))).toBe(2);
+    for(const value of ['-1','1.5','NaN','Infinity','6','01',' 1','true']){
+      expect(()=>validateRemoteEnvironment(env({MCP_TRUST_PROXY_HOPS:value})))
+        .toThrow(/MCP_TRUST_PROXY_HOPS/);
+    }
+  });
+
   it('keeps local listener defaults and explicit overrides',()=>{
     expect(remoteListenAddress(env())).toEqual({host:'127.0.0.1',port:3000});
     expect(remoteListenAddress(env({MCP_HTTP_HOST:'0.0.0.0',MCP_HTTP_PORT:'4000'})))
