@@ -52,7 +52,7 @@ function validate(connections: LegacyConnections, plans: LegacyPlans): void {
         !Number.isFinite(Date.parse(record.updatedAt))) throw new Error('Invalid plan');
   }
   for (const record of Object.values(plans.usage)) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(record.day) ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(record.day) ||
         !Number.isSafeInteger(record.count) || record.count < 0) {
       throw new Error('Invalid usage record');
     }
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
       process.stdout.write(
         `Migrated ${Object.keys(connections.families).length} families, ` +
         `${Object.keys(plans.plans).length} plans, ` +
-        `${Object.keys(plans.usage).length} usage records. No secrets displayed.\\n`
+        `${Object.keys(plans.usage).length} usage records. No secrets displayed.\n`
       );
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -151,6 +151,6 @@ async function main(): Promise<void> {
 }
 
 main().catch(error => {
-  process.stderr.write(`Migration aborted: ${error instanceof Error ? error.message : 'unknown error'}\\n`);
+  process.stderr.write(`Migration aborted: ${error instanceof Error ? error.message : 'unknown error'}\n`);
   process.exitCode = 1;
 });
