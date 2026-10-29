@@ -16,8 +16,9 @@ services:
       AUDIT_LOG_PATH: /app/.data/audit.jsonl
       IDEMPOTENCY_LOG_PATH: /app/.data/idempotency.jsonl
       APPROVAL_REPLAY_PATH: /app/.data/approval-replay.json
+    # Keep the backend private to the host; public traffic must use TLS/Caddy.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - amazon_mcp_state:/app/.data
     read_only: true

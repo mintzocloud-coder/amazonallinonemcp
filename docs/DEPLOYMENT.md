@@ -36,6 +36,19 @@ Terminate TLS at a trusted reverse proxy/load balancer and forward to port 3000.
 Preserve the `Authorization`, `Mcp-Session-Id`, and
 `X-Owner-Approval-Token` headers.
 
+**Proxy trust / OAuth rate limiting:** `MCP_TRUST_PROXY_HOPS` defaults to
+`0`. Leave it at `0` for direct connections, so a client-supplied
+`X-Forwarded-For` header cannot spoof its source IP and evade rate limits.
+Set it to `1` only when **all** incoming requests pass through one trusted
+reverse proxy that overwrites or sanitizes untrusted forwarded headers.
+For more proxy layers, configure the exact number of trusted hops (maximum 5)
+and verify that the edge strips attacker-supplied forwarding headers.
+With `0`, the OAuth rate limiter may reject proxied requests carrying
+`X-Forwarded-For`; configure the trusted hop count before enabling traffic.
+The Docker Compose backend port is bound to `127.0.0.1` on the host to
+prevent bypassing Caddy when proxy trust is enabled. Never expose that port
+publicly while `MCP_TRUST_PROXY_HOPS>0`.
+
 Do not publish the container directly over plaintext HTTP.
 
 ### Domain deployment with automatic TLS (Caddy)
@@ -52,6 +65,8 @@ certificates automatically:
    - `LWA_REDIRECT_URI=https://mcp.dhanasvi.com/oauth/amazon/callback`
      (register this exact URI in the Seller Central LWA application;
      Ads uses `/oauth/ads/callback`)
+   - `MCP_TRUST_PROXY_HOPS=1` when Caddy is the sole ingress, and keep
+     the backend port inaccessible from the public network.
    - All secrets from the container-deployment checklist above.
 3. Start with `docker compose --profile proxy up -d --build`.
 4. Verify `https://mcp.dhanasvi.com/health` and `/ready` before linking sellers.
@@ -146,6 +161,11 @@ routing, and is explicitly best effort: scaling, capacity limits and instance
 termination can break affinity. A ChatGPT/MCP client must also preserve that
 cookie for affinity to help; do not assume it does. See Google's documentation:
 https://docs.cloud.google.com/run/docs/configuring/session-affinity
+
+**Cloud Run proxy trust:** Set `MCP_TRUST_PROXY_HOPS=1` only after
+verifying the trusted ingress path and forwarded-header behavior. The default
+is zero; never expose a second direct ingress path that bypasses the trusted
+edge while forwarded headers are trusted.
 
 **Cloud Run listener:** Cloud Run injects `PORT` (typically 8080) and the
 container must listen on `0.0.0.0`, not `127.0.0.1`. When `K_SERVICE` is set,

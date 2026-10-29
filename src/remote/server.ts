@@ -25,7 +25,7 @@ import { AdsSessionStore } from '../ads/store.js';
 import { AdsOAuthController } from '../ads/oauth.js';
 import { withAdsSession, type AdsRegion } from '../ads/context.js';
 import { AesGcmEnvelope } from '../security/encrypted-store.js';
-import { remoteListenAddress, validateRemoteEnvironment } from '../config/production.js';
+import { remoteListenAddress, remoteTrustProxyHops, validateRemoteEnvironment } from '../config/production.js';
 import { metrics } from '../observability/metrics.js';
 import { FileEventStore } from '../events/store.js';
 import { ClientPlanStore, FREE_TIER_DAILY_CALL_LIMIT, type ClientPlan } from './client-plans.js';
@@ -231,11 +231,9 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
     ]
   });
 
-  // The server runs behind Caddy (reverse proxy), which sets X-Forwarded-For.
-  // Without trust proxy, the MCP SDK's OAuth rate limiter (express-rate-limit)
-  // throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR and cannot identify clients.
-  // Trust exactly one proxy hop (Caddy).
-  app.set('trust proxy',1);
+  // Direct clients must not spoof X-Forwarded-For to evade OAuth rate limits.
+  // Trust only explicitly configured reverse-proxy hops (Caddy/Cloud Run).
+  app.set('trust proxy',remoteTrustProxyHops(env));
 
   app.use(mcpAuthRouter({
     provider,
