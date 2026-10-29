@@ -268,7 +268,7 @@ describe('AmazonClient safety', () => {
   });
 
   it('distinguishes otherwise identical mutations with different custom headers', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
+    const fetchMock = vi.fn().mockImplementation(async () =>
       new Response('{"ok":true}', { status: 200 })
     );
     vi.stubGlobal('fetch', fetchMock);
