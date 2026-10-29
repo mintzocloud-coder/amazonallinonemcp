@@ -34,8 +34,9 @@ import { NotificationProcessor } from '../events/processor.js';
 import { NotificationProcessorRunner } from '../events/runner.js';
 import { createNotificationWebhookHandler } from '../events/webhook-handler.js';
 import { initializeDistributedState, closeDistributedState } from '../distributed/state.js';
+import { ownedSessionTransport, sessionOwnerKey } from './session-owner.js';
 
-const transports=new Map<string,StreamableHTTPServerTransport>();
+const transports=new Map<string,{transport:StreamableHTTPServerTransport;ownerKey:string}>();
 
 function toolCallMetadata(body:unknown):{toolName?:string;scopeId?:string;sellerId?:string}{
   if(!body||typeof body!=='object')return {};
@@ -387,6 +388,13 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
         if(!authInfo){res.status(401).json({error:'unauthorized'});return;}
         const record=await store.getAccess(authInfo.token);
         if(!record?.amazon.sellerId){res.status(401).json({error:'invalid_amazon_session'});return;}
+        // Bind MCP transport sessions to the authenticated OAuth client/family.
+        // An authenticated user must not reuse another tenant's session ID.
+        res.locals.mcpOwnerKey=sessionOwnerKey({
+          clientId:record.clientId,
+          familyId:record.familyId,
+          sellerId:record.amazon.sellerId
+        });
         const meta=toolCallMetadata(req.body);
         // ZonPilot plans: free and paid have the SAME features (all tools).
         // The only difference is the daily call budget on free. Runs before
@@ -612,15 +620,17 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   app.post('/mcp',auth,sessionHandler(async(req,res)=>{
     const sessionId=req.headers['mcp-session-id'] as string|undefined;
-    if(sessionId && transports.has(sessionId)){
-      await transports.get(sessionId)!.handleRequest(req,res,req.body);
+    const ownerKey=res.locals.mcpOwnerKey as string;
+    const existing=ownedSessionTransport(transports,sessionId,ownerKey);
+    if(existing){
+      await existing.handleRequest(req,res,req.body);
       return;
     }
     if(!sessionId && isInitializeRequest(req.body)){
       let transport: StreamableHTTPServerTransport;
       transport=new StreamableHTTPServerTransport({
         sessionIdGenerator:()=>randomUUID(),
-        onsessioninitialized:(id:string):void=>{transports.set(id,transport);}
+        onsessioninitialized:(id:string):void=>{transports.set(id,{transport,ownerKey});}
       });
       transport.onclose=()=>{
         if(transport.sessionId)transports.delete(transport.sessionId);
@@ -637,14 +647,16 @@ export async function startRemoteServer(env=process.env):Promise<Server> {
 
   app.get('/mcp',auth,sessionHandler(async(req,res)=>{
     const id=req.headers['mcp-session-id'] as string|undefined;
-    if(!id||!transports.has(id)){res.status(400).send('Invalid MCP session');return;}
-    await transports.get(id)!.handleRequest(req,res);
+    const transport=ownedSessionTransport(transports,id,res.locals.mcpOwnerKey as string);
+    if(!transport){res.status(400).send('Invalid MCP session');return;}
+    await transport.handleRequest(req,res);
   }));
 
   app.delete('/mcp',auth,sessionHandler(async(req,res)=>{
     const id=req.headers['mcp-session-id'] as string|undefined;
-    if(!id||!transports.has(id)){res.status(400).send('Invalid MCP session');return;}
-    await transports.get(id)!.handleRequest(req,res);
+    const transport=ownedSessionTransport(transports,id,res.locals.mcpOwnerKey as string);
+    if(!transport){res.status(400).send('Invalid MCP session');return;}
+    await transport.handleRequest(req,res);
   }));
 
   const port=Number(env.MCP_HTTP_PORT || 3000);
