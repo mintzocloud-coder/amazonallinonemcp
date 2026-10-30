@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNotificationWebhookHandler } from '../src/events/webhook-handler.js';
 import { NotificationProcessor } from '../src/events/processor.js';
+import { NotificationProcessorRunner } from '../src/events/runner.js';
 
 afterEach(()=>vi.unstubAllGlobals());
 
@@ -106,5 +107,98 @@ describe('notification proactive dispatch',()=>{
     const result=await processor.processNext('SELLER1');
     expect(wildcard).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({status:'succeeded'});
+  });
+
+  it('never persists raw handler errors on retries or dead-letter events',async()=>{
+    const secret='Bearer secret-token buyer@example.com';
+    const store={
+      claimNext:vi.fn().mockResolvedValue({
+        id:'EVENT4',sellerId:'SELLER1',source:'sqs',
+        event:{notificationType:'ORDER_CHANGE',payload:{}},
+        status:'processing',attempts:1,
+        receivedAt:new Date().toISOString(),
+        updatedAt:new Date().toISOString()
+      }),
+      mark:vi.fn().mockImplementation(async(_id,_seller,patch)=>patch)
+    };
+    const handler=vi.fn().mockRejectedValue(new Error(secret));
+    const processor=new NotificationProcessor(
+      store as any,new Map([['ORDER_CHANGE',handler]]),2
+    );
+    const retry=await processor.processNext('SELLER1');
+    expect(retry).toMatchObject({
+      status:'failed',lastError:'Notification handler failed'
+    });
+    expect(JSON.stringify(store.mark.mock.calls)).not.toContain(secret);
+
+    store.claimNext.mockResolvedValueOnce({
+      id:'EVENT4',sellerId:'SELLER1',source:'sqs',
+      event:{notificationType:'ORDER_CHANGE',payload:{}},
+      status:'processing',attempts:2,
+      receivedAt:new Date().toISOString(),
+      updatedAt:new Date().toISOString()
+    });
+    const deadLetter=await processor.processNext('SELLER1');
+    expect(deadLetter).toMatchObject({
+      status:'dead-letter',lastError:'Notification handler failed'
+    });
+    expect(JSON.stringify(store.mark.mock.calls)).not.toContain(secret);
+  });
+
+  it('preserves safe webhook status but not untrusted notification types',async()=>{
+    const store={
+      claimNext:vi.fn().mockResolvedValue({
+        id:'EVENT5',sellerId:'SELLER1',source:'sqs',
+        event:{notificationType:'TOKEN-secret-value',payload:{}},
+        status:'processing',attempts:1,
+        receivedAt:new Date().toISOString(),
+        updatedAt:new Date().toISOString()
+      }),
+      mark:vi.fn().mockImplementation(async(_id,_seller,patch)=>patch)
+    };
+    const processor=new NotificationProcessor(store as any,new Map());
+    expect(await processor.processNext('SELLER1')).toMatchObject({
+      lastError:'No notification handler registered'
+    });
+    expect(JSON.stringify(store.mark.mock.calls)).not.toContain('TOKEN-secret-value');
+
+    store.claimNext.mockResolvedValueOnce({
+      id:'EVENT6',sellerId:'SELLER1',source:'sqs',
+      event:{notificationType:'ORDER_CHANGE',payload:{}},
+      status:'processing',attempts:1,
+      receivedAt:new Date().toISOString(),
+      updatedAt:new Date().toISOString()
+    });
+    const webhook=vi.fn().mockRejectedValue(
+      new Error('Notification webhook returned HTTP 503')
+    );
+    const second=new NotificationProcessor(
+      store as any,new Map([['ORDER_CHANGE',webhook]])
+    );
+    expect(await second.processNext('SELLER1')).toMatchObject({
+      lastError:'Notification webhook returned HTTP 503'
+    });
+  });
+
+  it('does not log seller IDs or raw errors from processor runner',async()=>{
+    const logger=vi.spyOn(console,'error').mockImplementation(()=>undefined);
+    let runner:NotificationProcessorRunner;
+    const processor={
+      processNext:vi.fn().mockImplementation(async()=>{
+        runner.stop();
+        throw new Error('Bearer secret-token buyer@example.com');
+      })
+    };
+    runner=new NotificationProcessorRunner(processor as any,{
+      sellerIds:['SELLER-PRIVATE'],errorDelayMs:250
+    });
+    try{
+      await runner.run();
+      expect(logger).toHaveBeenCalledWith('Notification processor failed');
+      expect(JSON.stringify(logger.mock.calls)).not.toContain('secret-token');
+      expect(JSON.stringify(logger.mock.calls)).not.toContain('SELLER-PRIVATE');
+    }finally{
+      logger.mockRestore();
+    }
   });
 });

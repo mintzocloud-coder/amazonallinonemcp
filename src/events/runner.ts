@@ -31,11 +31,10 @@ export class NotificationProcessorRunner {
         try{
           const result=await this.processor.processNext(sellerId);
           if(result)processed=true;
-        }catch(error){
-          console.error(
-            'Notification processor error for seller '+sellerId+':',
-            error instanceof Error?error.message:String(error)
-          );
+        }catch{
+          // Store/network errors can contain tokens or seller-specific PII.
+          // Do not emit raw exceptions or seller identifiers into shared logs.
+          console.error('Notification processor failed');
           await sleep(
             Math.max(this.config.errorDelayMs??5000,250),
             undefined,
