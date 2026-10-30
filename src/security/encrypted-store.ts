@@ -5,13 +5,21 @@ export function decodeEncryptionKey(raw:string):Buffer {
     return Buffer.from(raw,'hex');
   }
 
-  const decoded=Buffer.from(raw,'base64');
-  if(decoded.length===32){
-    return decoded;
+  // Buffer.from(value, 'base64') silently ignores whitespace and invalid
+  // characters. Reject malformed keys rather than accepting a different
+  // 32-byte secret than the operator intended (especially during migration).
+  // A 32-byte key is exactly 43 base64 characters, optionally followed by '='.
+  if(/^[A-Za-z0-9+/]{43}=?$/.test(raw)){
+    const decoded=Buffer.from(raw,'base64');
+    // Round-trip also rejects noncanonical trailing pad bits.
+    if(decoded.length===32 &&
+       decoded.toString('base64').replace(/=$/,'')===raw.replace(/=$/,'')){
+      return decoded;
+    }
   }
 
   throw new Error(
-    'Encryption key must be exactly 32 bytes encoded as 64 hex chars or base64'
+    'Encryption key must be exactly 32 bytes encoded as 64 hex chars or canonical base64'
   );
 }
 

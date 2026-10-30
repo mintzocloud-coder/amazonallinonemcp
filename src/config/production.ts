@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { decodeApprovalSecret } from '../security/approval.js';
+import { decodeEncryptionKey } from '../security/encrypted-store.js';
 
 const remoteSchema=z.object({
   MCP_SERVER_URL:z.string().url(),
@@ -32,15 +33,6 @@ export interface RemoteConfigSummary {
   notificationSqsConfigured:boolean;
   stateBackend:'file'|'distributed';
   kmsConfigured:boolean;
-}
-
-function validateEncryptionKey(raw:string):void {
-  if(/^[0-9a-f]{64}$/i.test(raw))return;
-  const decoded=Buffer.from(raw,'base64');
-  if(decoded.length===32)return;
-  throw new Error(
-    'TOKEN_ENCRYPTION_KEY must be exactly 32 bytes encoded as 64 hex chars or base64'
-  );
 }
 
 /**
@@ -129,7 +121,7 @@ export function validateRemoteEnvironment(
     if(!result.data.TOKEN_ENCRYPTION_KEY){
       throw new Error('TOKEN_ENCRYPTION_KEY is required for file state');
     }
-    validateEncryptionKey(result.data.TOKEN_ENCRYPTION_KEY);
+    decodeEncryptionKey(result.data.TOKEN_ENCRYPTION_KEY);
   }
   decodeApprovalSecret(result.data.OWNER_APPROVAL_SECRET);
 

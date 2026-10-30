@@ -49,6 +49,19 @@ describe('remote production configuration',()=>{
     expect(()=>remoteListenAddress(env({MCP_HTTP_PORT:'65536'}))).toThrow(/listen port/);
   });
 
+  it('rejects malformed 32-byte encryption keys instead of silently decoding them',()=>{
+    const canonical=Buffer.alloc(32,1).toString('base64');
+    expect(()=>validateRemoteEnvironment(env({
+      TOKEN_ENCRYPTION_KEY:canonical+'?'
+    }))).toThrow(/Encryption key/);
+    expect(()=>validateRemoteEnvironment(env({
+      TOKEN_ENCRYPTION_KEY:' '+canonical
+    }))).toThrow(/Encryption key/);
+    expect(validateRemoteEnvironment(env({
+      TOKEN_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('hex')
+    })).stateBackend).toBe('file');
+  });
+
   it('accepts the secure production baseline',()=>{
     expect(validateRemoteEnvironment(env())).toMatchObject({
       approvalMode:'runtime',
