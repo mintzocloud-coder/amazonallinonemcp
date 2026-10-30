@@ -8,12 +8,13 @@ describe('legacy tenant migration target preflight', () => {
     expect(() => assertEmptyMigrationTarget(empty, false)).not.toThrow();
   });
 
-  it.each([
+  const nonemptyTargets: Array<[string, typeof empty]> = [
     ['seller families', { ...empty, sellerFamilies: 1 }],
     ['client plans', { ...empty, clientPlans: 1 }],
     ['usage-only state', { ...empty, usageRows: 1 }],
     ['all three stores', { sellerFamilies: 1, clientPlans: 1, usageRows: 1 }]
-  ])('rejects a nonempty %s target without explicit resume', (_name, counts) => {
+  ];
+  it.each(nonemptyTargets)('rejects a nonempty %s target without explicit resume', (_name, counts) => {
     expect(() => assertEmptyMigrationTarget(counts, false))
       .toThrow(/Target tenant state is nonempty/);
   });
