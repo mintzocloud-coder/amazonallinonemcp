@@ -16,6 +16,7 @@ import { resolveKmsStateDataKey } from '../src/security/kms-key.js';
 import { initializePostgresSchema } from '../src/distributed/postgres.js';
 import { assertMatchingMigratedFamily, assertMatchingMigratedPlan } from '../src/distributed/migration-conflicts.js';
 import { validateLegacyTenantSnapshots } from '../src/distributed/migration-validation.js';
+import { assertEmptyMigrationTarget } from '../src/distributed/migration-preflight.js';
 import type { SellerConnectionFamily } from '../src/auth/seller-connections.js';
 import type { ClientPlan } from '../src/remote/client-plans.js';
 
@@ -61,10 +62,14 @@ async function main(): Promise<void> {
       const existingPlans = await client.query<{ count: string }>(
         'SELECT count(*)::text AS count FROM amazon_mcp_client_plans'
       );
-      if (process.env.MIGRATION_RESUME !== 'YES' &&
-          (Number(existing.rows[0]?.count) || Number(existingPlans.rows[0]?.count))) {
-        throw new Error('Target tenant state is nonempty; aborting. Inspect before MIGRATION_RESUME=YES.');
-      }
+      const existingUsage = await client.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM amazon_mcp_client_usage'
+      );
+      assertEmptyMigrationTarget({
+        sellerFamilies: Number(existing.rows[0]?.count),
+        clientPlans: Number(existingPlans.rows[0]?.count),
+        usageRows: Number(existingUsage.rows[0]?.count)
+      }, process.env.MIGRATION_RESUME === 'YES');
 
       for (const [familyId, family] of Object.entries(connections.families)) {
         const current = await client.query<{ value: string }>(

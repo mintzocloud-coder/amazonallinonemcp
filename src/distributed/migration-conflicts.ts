@@ -9,20 +9,20 @@ import type { ClientPlan } from '../remote/client-plans.js';
 export function assertMatchingMigratedFamily(
   existing: SellerConnectionFamily,
   legacy: SellerConnectionFamily,
-  familyId: string
+  _familyId: string
 ): void {
   if (JSON.stringify(existing) !== JSON.stringify(legacy)) {
-    throw new Error(`Migration resume conflict for seller family ${familyId}; destination differs from legacy snapshot`);
+    throw new Error('Migration resume conflict for seller family; destination differs from legacy snapshot');
   }
 }
 
 export function assertMatchingMigratedPlan(
   existing: { plan: ClientPlan; updated_at: Date },
   legacy: { plan: ClientPlan; updatedAt: string },
-  clientId: string
+  _clientId: string
 ): void {
   if (existing.plan !== legacy.plan ||
       existing.updated_at.getTime() !== new Date(legacy.updatedAt).getTime()) {
-    throw new Error(`Migration resume conflict for client plan ${clientId}; destination differs from legacy snapshot`);
+    throw new Error('Migration resume conflict for client plan; destination differs from legacy snapshot');
   }
 }
