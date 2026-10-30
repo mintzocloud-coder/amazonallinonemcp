@@ -28,12 +28,14 @@ describe('legacy migration resume conflict protection', () => {
     const current = structuredClone(legacy);
     current.connections[0].refreshToken = 'sensitive-new-refresh-token';
     expect(() => assertMatchingMigratedFamily(current, legacy, 'family-1'))
-      .toThrow(/Migration resume conflict for seller family family-1/);
+      .toThrow(/Migration resume conflict for seller family/);
     try {
       assertMatchingMigratedFamily(current, legacy, 'family-1');
     } catch (error) {
       expect(String(error)).not.toContain('sensitive-new-refresh-token');
       expect(String(error)).not.toContain('sensitive-legacy-refresh-token');
+      expect(String(error)).not.toContain('family-1');
+      expect(String(error)).not.toContain('seller-1');
     }
   });
 
@@ -58,6 +60,11 @@ describe('legacy migration resume conflict protection', () => {
     expect(() => assertMatchingMigratedPlan(
       { ...current, plan: 'paid' }, source, 'client-1'
     )).toThrow(/Migration resume conflict for client plan/);
+    try {
+      assertMatchingMigratedPlan({ ...current, plan: 'paid' }, source, 'client-1');
+    } catch (error) {
+      expect(String(error)).not.toContain('client-1');
+    }
     expect(() => assertMatchingMigratedPlan(
       { ...current, updated_at: new Date('2026-10-29T11:00:00.000Z') },
       source, 'client-1'
