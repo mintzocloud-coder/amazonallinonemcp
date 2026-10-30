@@ -21,6 +21,24 @@ function snapshot() {
   };
 }
 
+const malformedConnections: Array<[string, () => ReturnType<typeof snapshot>]> = [
+  ['null family', () => { const s = snapshot(); (s.connections.families as Record<string, unknown>)['family-1'] = null; return s; }],
+  ['duplicate seller', () => { const s = snapshot(); s.connections.families['family-1'].connections.push(structuredClone(connection)); return s; }],
+  ['no primary', () => { const s = snapshot(); s.connections.families['family-1'].connections[0].isPrimary = false; return s; }],
+  ['invalid marketplace list', () => { const s = snapshot(); (s.connections.families['family-1'].connections[0] as unknown as Record<string, unknown>).marketplaceIds = 'US'; return s; }],
+  ['invalid refresh token', () => { const s = snapshot(); (s.connections.families['family-1'].connections[0] as unknown as Record<string, unknown>).refreshToken = 123; return s; }],
+  ['invalid timestamp', () => { const s = snapshot(); s.connections.families['family-1'].connections[0].lastUsedAt = -1; return s; }]
+];
+
+const malformedPlans: Array<[string, unknown]> = [
+  ['array root', { plans: [], usage: {} }],
+  ['invalid plan', { plans: { 'client-1': { plan: 'premium', updatedAt: '2026-10-30' } }, usage: {} }],
+  ['impossible calendar day', { plans: {}, usage: { 'client-1': { day: '2026-02-31', count: 1 } } }],
+  ['negative usage', { plans: {}, usage: { 'client-1': { day: '2026-10-30', count: -1 } } }],
+  ['fractional usage', { plans: {}, usage: { 'client-1': { day: '2026-10-30', count: 0.5 } } }],
+  ['missing usage', { plans: {} }]
+];
+
 describe('legacy tenant migration snapshot validation', () => {
   it('accepts complete valid snapshots and empty installations', () => {
     const { connections, plans } = snapshot();
@@ -31,14 +49,7 @@ describe('legacy tenant migration snapshot validation', () => {
     )).toEqual({ connections: { families: {} }, plans: { plans: {}, usage: {} } });
   });
 
-  it.each([
-    ['null family', () => { const s = snapshot(); (s.connections.families as Record<string, unknown>)['family-1'] = null; return s; }],
-    ['duplicate seller', () => { const s = snapshot(); s.connections.families['family-1'].connections.push(structuredClone(connection)); return s; }],
-    ['no primary', () => { const s = snapshot(); s.connections.families['family-1'].connections[0].isPrimary = false; return s; }],
-    ['invalid marketplace list', () => { const s = snapshot(); (s.connections.families['family-1'].connections[0] as unknown as Record<string, unknown>).marketplaceIds = 'US'; return s; }],
-    ['invalid refresh token', () => { const s = snapshot(); (s.connections.families['family-1'].connections[0] as unknown as Record<string, unknown>).refreshToken = 123; return s; }],
-    ['invalid timestamp', () => { const s = snapshot(); s.connections.families['family-1'].connections[0].lastUsedAt = -1; return s; }]
-  ])('rejects %s without exposing credentials', (_name, build) => {
+  it.each(malformedConnections)('rejects %s without exposing credentials', (_name, build) => {
     const { connections, plans } = build();
     let message = '';
     try {
@@ -51,14 +62,7 @@ describe('legacy tenant migration snapshot validation', () => {
     expect(message).not.toContain('seller-1');
   });
 
-  it.each([
-    ['array root', { plans: [], usage: {} }],
-    ['invalid plan', { plans: { 'client-1': { plan: 'premium', updatedAt: '2026-10-30' } }, usage: {} }],
-    ['impossible calendar day', { plans: {}, usage: { 'client-1': { day: '2026-02-31', count: 1 } } }],
-    ['negative usage', { plans: {}, usage: { 'client-1': { day: '2026-10-30', count: -1 } } }],
-    ['fractional usage', { plans: {}, usage: { 'client-1': { day: '2026-10-30', count: 0.5 } } }],
-    ['missing usage', { plans: {} }]
-  ])('rejects malformed plan/usage snapshot: %s', (_name, plans) => {
+  it.each(malformedPlans)('rejects malformed plan/usage snapshot: %s', (_name, plans) => {
     expect(() => validateLegacyTenantSnapshots({ families: {} }, plans))
       .toThrow(/Invalid legacy/);
   });
