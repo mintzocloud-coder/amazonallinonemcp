@@ -18,6 +18,10 @@ function isNonemptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function isNonnegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 function isUtcDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(value + 'T00:00:00.000Z');
@@ -55,10 +59,8 @@ export function validateLegacyTenantSnapshots(
           !Array.isArray(connection.marketplaceIds) ||
           !connection.marketplaceIds.every(isNonemptyString) ||
           typeof connection.isPrimary !== 'boolean' ||
-          !Number.isSafeInteger(connection.connectedAt) ||
-          connection.connectedAt < 0 ||
-          !Number.isSafeInteger(connection.lastUsedAt) ||
-          connection.lastUsedAt < 0 ||
+          !isNonnegativeSafeInteger(connection.connectedAt) ||
+          !isNonnegativeSafeInteger(connection.lastUsedAt) ||
           sellers.has(connection.sellerId)) {
         throw new Error('Invalid or duplicate legacy seller connection');
       }
@@ -84,7 +86,7 @@ export function validateLegacyTenantSnapshots(
   for (const [clientId, record] of Object.entries(plans.usage)) {
     if (!isNonemptyString(clientId) || !isRecord(record) ||
         !isUtcDay(record.day) ||
-        !Number.isSafeInteger(record.count) || record.count < 0) {
+        !isNonnegativeSafeInteger(record.count)) {
       throw new Error('Invalid legacy client usage');
     }
   }
