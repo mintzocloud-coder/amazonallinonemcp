@@ -450,6 +450,48 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
     await this.kv.putMany(writes);
   }
 
+  /**
+   * The service-token index is shared by every replica. A read-then-write
+   * through independent pool queries loses entries when two admins issue or
+   * revoke tokens concurrently. Serialize index mutations in one transaction.
+   *
+   * The index itself must never expire with an individual token: a short-lived
+   * token must not make longer-lived tokens invisible to list/revoke.
+   */
+  private async withServiceTokenIndex<T>(
+    mutate:(client:PoolClient,index:string[])=>Promise<{result:T;changed:boolean}>
+  ):Promise<T> {
+    const client=await this.pool.connect();
+    try{
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(617932, 20261030)');
+      const current=await client.query<{value:string}>(
+        "SELECT value FROM amazon_mcp_kv WHERE namespace='oauth.service_tokens' "+
+        "AND key='index' FOR UPDATE"
+      );
+      const index=current.rows[0]
+        ? this.envelope.decrypt<string[]>(current.rows[0].value)
+        : [];
+      const {result,changed}=await mutate(client,index);
+      if(changed){
+        await client.query(
+          'INSERT INTO amazon_mcp_kv(namespace,key,value,expires_at,updated_at) '+
+          "VALUES('oauth.service_tokens','index',$1,NULL,now()) "+
+          'ON CONFLICT(namespace,key) DO UPDATE SET '+
+          'value=EXCLUDED.value,expires_at=NULL,updated_at=now()',
+          [this.envelope.encrypt(index)]
+        );
+      }
+      await client.query('COMMIT');
+      return result;
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      throw error;
+    }finally{
+      client.release();
+    }
+  }
+
   async issueServiceToken(
     input:ServiceTokenIssueInput
   ):Promise<{id:string;token:string;expiresAt:number}>{
@@ -480,13 +522,21 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
       createdAt:now,
       expiresAt
     };
-    const index=(await this.kv.get<string[]>('oauth.service_tokens','index'))??[];
-    await this.kv.putMany([
-      {namespace:'oauth.access',key:token,value:record,ttlMs},
-      {namespace:'oauth.service_tokens',key:id,value:{info,token},ttlMs},
-      {namespace:'oauth.service_tokens',key:'index',value:[...index,id],ttlMs}
-    ]);
-    return {id,token,expiresAt};
+    return this.withServiceTokenIndex(async(client,index)=>{
+      const expiry=new Date(Math.max(now+1,expiresAt)).toISOString();
+      await client.query(
+        'INSERT INTO amazon_mcp_kv(namespace,key,value,expires_at,updated_at) '+
+        'VALUES($1,$2,$3,$4,now())',
+        ['oauth.access',token,this.envelope.encrypt(record),expiry]
+      );
+      await client.query(
+        'INSERT INTO amazon_mcp_kv(namespace,key,value,expires_at,updated_at) '+
+        'VALUES($1,$2,$3,$4,now())',
+        ['oauth.service_tokens',id,this.envelope.encrypt({info,token}),expiry]
+      );
+      index.push(id);
+      return {result:{id,token,expiresAt},changed:true};
+    });
   }
 
   async listServiceTokens():Promise<ServiceTokenInfo[]>{
@@ -505,17 +555,25 @@ export class PostgresOAuthStore implements AmazonOAuthStore {
   }
 
   async revokeServiceToken(id:string):Promise<boolean>{
-    const meta=await this.kv.get<{info:ServiceTokenInfo;token:string}>(
-      'oauth.service_tokens',id
-    );
-    if(!meta)return false;
-    const index=(await this.kv.get<string[]>('oauth.service_tokens','index'))??[];
-    await Promise.all([
-      this.kv.delete('oauth.access',meta.token),
-      this.kv.delete('oauth.service_tokens',id),
-      this.kv.put('oauth.service_tokens','index',index.filter(x=>x!==id))
-    ]);
-    return true;
+    return this.withServiceTokenIndex(async(client,index)=>{
+      const row=await client.query<{value:string}>(
+        "SELECT value FROM amazon_mcp_kv WHERE namespace='oauth.service_tokens' "+
+        'AND key=$1 AND (expires_at IS NULL OR expires_at>now()) FOR UPDATE',
+        [id]
+      );
+      if(!row.rows[0])return {result:false,changed:false};
+      const meta=this.envelope.decrypt<{info:ServiceTokenInfo;token:string}>(
+        row.rows[0].value
+      );
+      await client.query(
+        "DELETE FROM amazon_mcp_kv WHERE (namespace='oauth.access' AND key=$1) "+
+        "OR (namespace='oauth.service_tokens' AND key=$2)",
+        [meta.token,id]
+      );
+      const position=index.indexOf(id);
+      if(position>=0)index.splice(position,1);
+      return {result:true,changed:true};
+    });
   }
 
   async findFamilyIdForSeller(
