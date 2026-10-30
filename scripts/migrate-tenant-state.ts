@@ -15,49 +15,14 @@ import { AesGcmEnvelope, decodeEncryptionKey } from '../src/security/encrypted-s
 import { resolveKmsStateDataKey } from '../src/security/kms-key.js';
 import { initializePostgresSchema } from '../src/distributed/postgres.js';
 import { assertMatchingMigratedFamily, assertMatchingMigratedPlan } from '../src/distributed/migration-conflicts.js';
+import { validateLegacyTenantSnapshots } from '../src/distributed/migration-validation.js';
 import type { SellerConnectionFamily } from '../src/auth/seller-connections.js';
 import type { ClientPlan } from '../src/remote/client-plans.js';
-
-type LegacyConnections = { families: Record<string, SellerConnectionFamily> };
-type LegacyPlans = {
-  plans: Record<string, { plan: ClientPlan; updatedAt: string }>;
-  usage: Record<string, { day: string; count: number }>;
-};
 
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
-}
-
-function validate(connections: LegacyConnections, plans: LegacyPlans): void {
-  if (!connections || typeof connections.families !== 'object' || !connections.families) {
-    throw new Error('Invalid legacy connection snapshot');
-  }
-  for (const [familyId, family] of Object.entries(connections.families)) {
-    if (!familyId || !Array.isArray(family.connections)) throw new Error('Invalid family');
-    const sellers = new Set<string>();
-    for (const connection of family.connections) {
-      if (!connection.sellerId || !connection.refreshToken ||
-          sellers.has(connection.sellerId)) throw new Error('Invalid/duplicate seller connection');
-      sellers.add(connection.sellerId);
-    }
-    if (family.connections.length &&
-        family.connections.filter(c => c.isPrimary).length !== 1) {
-      throw new Error('Legacy family has no unique primary seller');
-    }
-  }
-  if (!plans || !plans.plans || !plans.usage) throw new Error('Invalid legacy plan snapshot');
-  for (const record of Object.values(plans.plans)) {
-    if (record.plan !== 'free' && record.plan !== 'paid' ||
-        !Number.isFinite(Date.parse(record.updatedAt))) throw new Error('Invalid plan');
-  }
-  for (const record of Object.values(plans.usage)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(record.day) ||
-        !Number.isSafeInteger(record.count) || record.count < 0) {
-      throw new Error('Invalid usage record');
-    }
-  }
 }
 
 async function main(): Promise<void> {
@@ -67,13 +32,14 @@ async function main(): Promise<void> {
   const legacyEnvelope = new AesGcmEnvelope(decodeEncryptionKey(
     required('LEGACY_TOKEN_ENCRYPTION_KEY')
   ));
-  const connections = legacyEnvelope.decrypt<LegacyConnections>(
-    await readFile(process.env.SELLER_CONNECTIONS_PATH || '.data/seller-connections.enc', 'utf8')
+  const { connections, plans } = validateLegacyTenantSnapshots(
+    legacyEnvelope.decrypt<unknown>(
+      await readFile(process.env.SELLER_CONNECTIONS_PATH || '.data/seller-connections.enc', 'utf8')
+    ),
+    JSON.parse(await readFile(
+      process.env.CLIENT_PLAN_STORE_PATH || '.data/client-plans.json', 'utf8'
+    )) as unknown
   );
-  const plans = JSON.parse(await readFile(
-    process.env.CLIENT_PLAN_STORE_PATH || '.data/client-plans.json', 'utf8'
-  )) as LegacyPlans;
-  validate(connections, plans);
 
   const pool = new Pool({ connectionString: required('POSTGRES_URL') });
   try {
