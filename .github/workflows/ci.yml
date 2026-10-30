@@ -35,8 +35,8 @@ jobs:
       - run: npm run check:tools
       - run: npm run typecheck
       - run: npm test
-      - name: Shared tenant state integration (two PostgreSQL clients)
-        run: npx vitest run tests/distributed-tenant-state.integration.test.ts
+      - name: Shared tenant state and service-token integration (two PostgreSQL clients)
+        run: npx vitest run tests/distributed-tenant-state.integration.test.ts tests/distributed-service-tokens.integration.test.ts
         env:
           TEST_POSTGRES_URL: postgresql://mcp_test:mcp_test_password@127.0.0.1:5432/mcp_test
       - run: npm run build
